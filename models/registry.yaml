@@ -1,0 +1,38 @@
+# Registre des versions de modèles servis.
+#
+# Les poids ne sont jamais dans Git. Chaque entrée pointe vers un fichier immuable :
+# commit Hugging Face épinglé (revision) + empreinte SHA-256 vérifiée au build Docker.
+# Valeurs relevées via l'API Hugging Face le 2026-12-04.
+#
+# Convention de version : <famille>-<taille>-<quantization>-v<N>.
+# Changer de modèle = ajouter une entrée (jamais modifier une entrée existante),
+# puis construire l'image : le tag de l'image est l'identifiant ci-dessous.
+
+default: qwen2.5-0.5b-q4km-v1
+
+models:
+  qwen2.5-0.5b-q4km-v1:
+    family: qwen2.5
+    params: 0.5B
+    quantization: Q4_K_M
+    format: gguf
+    license: apache-2.0
+    repo: Qwen/Qwen2.5-0.5B-Instruct-GGUF
+    revision: 9217f5db79a29953eb74d5343926648285ec7e67
+    file: qwen2.5-0.5b-instruct-q4_k_m.gguf
+    sha256: 74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db
+    size_bytes: 491400032
+    note: défaut local et CI (machine de développement à 8 Go de RAM)
+
+  qwen2.5-1.5b-q4km-v1:
+    family: qwen2.5
+    params: 1.5B
+    quantization: Q4_K_M
+    format: gguf
+    license: apache-2.0
+    repo: Qwen/Qwen2.5-1.5B-Instruct-GGUF
+    revision: 91cad51170dc346986eccefdc2dd33a9da36ead9
+    file: qwen2.5-1.5b-instruct-q4_k_m.gguf
+    sha256: 6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e
+    size_bytes: 1117320736
+    note: meilleure qualité, à réserver aux tests ponctuels en local

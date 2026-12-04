@@ -1,0 +1,10 @@
+# Overlay local (kind). Changer de modèle = modifier newTag (identifiant de
+# models/registry.yaml), puis `make push-llm MODEL=<id>` et `make deploy`.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+images:
+  - name: llm-server
+    newName: localhost:5001/llm-server
+    newTag: qwen2.5-0.5b-q4km-v1

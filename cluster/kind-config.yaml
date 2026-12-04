@@ -1,0 +1,20 @@
+# Cluster local : 1 control-plane + 2 workers dédiés au LLM.
+# Version de Kubernetes = image de nœud par défaut de kind v0.33.0 (épinglée par kind).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: llmops
+# Les nœuds lisent la config des registres dans /etc/containerd/certs.d
+# (scripts/kind-up.sh y déclare le registre local localhost:5001).
+containerdConfigPatches:
+  - |-
+    [plugins."io.containerd.grpc.v1.cri".registry]
+      config_path = "/etc/containerd/certs.d"
+nodes:
+  - role: control-plane
+  # Les workers imitent un node pool dédié (sur GKE : node pool LLM avec label équivalent).
+  - role: worker
+    labels:
+      workload: llm
+  - role: worker
+    labels:
+      workload: llm

@@ -1,0 +1,108 @@
+# Point d'entrée unique du projet. Prévu pour Linux / WSL2 (bash) et la CI.
+SHELL := bash
+.SHELLFLAGS := -eu -o pipefail -c
+.DEFAULT_GOAL := help
+
+VENV ?= .venv
+PY ?= $(VENV)/bin/python
+
+# Modèle servi : identifiant de models/registry.yaml (défaut du registre si vide).
+MODEL ?= $(shell $(PY) scripts/model_registry.py default)
+LLM_IMAGE ?= llm-server:$(MODEL)
+LLM_CONTAINER ?= llm-server
+LLM_PORT ?= 8080
+# Ressources du conteneur local : THREADS doit suivre CPUS.
+LLM_CPUS ?= 2
+LLM_MEMORY ?= 2g
+
+# Kubernetes local (kind + registre localhost:5001)
+KIND ?= kind
+KUBECTL ?= kubectl
+NS ?= llm
+REGISTRY ?= localhost:5001
+OVERLAY ?= k8s/overlays/local
+
+.PHONY: help venv lint fmt test build-llm run-llm wait-llm smoke logs-llm stop-llm \
+	cluster-up cluster-down push-llm deploy k8s-status k8s-smoke rollout-history rollback
+
+help: ## Affiche cette aide
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
+
+venv: ## Crée l'environnement Python de dev
+	python3 -m venv $(VENV)
+	$(PY) -m pip install -q --upgrade pip
+	$(PY) -m pip install -q -r requirements-dev.txt
+
+lint: ## Lint et vérification du format (ruff)
+	$(PY) -m ruff check .
+	$(PY) -m ruff format --check .
+
+fmt: ## Formate le code
+	$(PY) -m ruff format .
+	$(PY) -m ruff check --fix .
+
+test: ## Tests unitaires
+	$(PY) -m pytest -q
+
+build-llm: ## Construit l'image du serveur LLM (MODEL=<id> pour changer)
+	docker build $$($(PY) scripts/model_registry.py build-args $(MODEL)) \
+		-t $(LLM_IMAGE) serving/llama-cpp
+
+run-llm: ## Démarre le serveur LLM en local et attend qu'il soit prêt
+	-docker rm -f $(LLM_CONTAINER) >/dev/null 2>&1
+	docker run -d --name $(LLM_CONTAINER) -p $(LLM_PORT):8080 \
+		--cpus $(LLM_CPUS) --memory $(LLM_MEMORY) -e LLAMA_ARG_THREADS=$(LLM_CPUS) \
+		$(LLM_IMAGE)
+	$(MAKE) --no-print-directory wait-llm
+
+wait-llm: ## Attend que /health réponde 200 (120 s max)
+	@for i in $$(seq 1 60); do \
+		if curl -fs http://localhost:$(LLM_PORT)/health >/dev/null; then \
+			echo "llm-server prêt après ~$$((i*2)) s"; exit 0; fi; sleep 2; done; \
+	echo "llm-server pas prêt après 120 s" >&2; docker logs --tail 50 $(LLM_CONTAINER); exit 1
+
+smoke: ## Smoke tests contre le serveur démarré
+	LLM_BASE_URL=http://localhost:$(LLM_PORT) EXPECTED_MODEL_ID=$(MODEL) \
+		$(PY) -m pytest -q -m smoke tests/smoke
+
+logs-llm: ## Logs du serveur LLM
+	docker logs -f $(LLM_CONTAINER)
+
+stop-llm: ## Arrête et supprime le conteneur
+	-docker rm -f $(LLM_CONTAINER)
+
+# --- Kubernetes local ----------------------------------------------------------
+
+cluster-up: ## Crée le cluster kind + le registre local
+	KIND=$(KIND) bash scripts/kind-up.sh
+
+cluster-down: ## Supprime le cluster kind et le registre local
+	KIND=$(KIND) bash scripts/kind-down.sh
+
+push-llm: ## Pousse l'image llm-server:<MODEL> dans le registre local
+	docker tag $(LLM_IMAGE) $(REGISTRY)/llm-server:$(MODEL)
+	docker push -q $(REGISTRY)/llm-server:$(MODEL)
+
+deploy: ## Applique l'overlay et attend la fin du rollout
+	$(KUBECTL) apply -k $(OVERLAY)
+	$(KUBECTL) -n $(NS) annotate deploy/llm-server --overwrite \
+		kubernetes.io/change-cause="image=$$($(KUBECTL) -n $(NS) get deploy/llm-server \
+		-o jsonpath='{.spec.template.spec.containers[0].image}') git=$$(git rev-parse --short HEAD 2>/dev/null || echo none)"
+	$(KUBECTL) -n $(NS) rollout status deploy/llm-server --timeout=300s
+
+k8s-status: ## Pods, nœuds et image servie
+	$(KUBECTL) -n $(NS) get deploy,pods,svc,pdb -o wide
+
+k8s-smoke: ## Smoke tests à travers le Service (port-forward)
+	$(KUBECTL) -n $(NS) port-forward svc/llm-server $(LLM_PORT):8080 >/dev/null & PF=$$!; \
+	trap "kill $$PF" EXIT; sleep 3; \
+	$(MAKE) --no-print-directory smoke MODEL=$$($(KUBECTL) -n $(NS) get deploy/llm-server \
+		-o jsonpath='{.spec.template.spec.containers[0].image}' | cut -d: -f3)
+
+rollout-history: ## Historique des révisions du Deployment
+	$(KUBECTL) -n $(NS) rollout history deploy/llm-server
+
+# Geste d'urgence : ensuite, remettre Git en accord (git revert + make deploy).
+rollback: ## Revient à la révision précédente (REVISION=<n> pour une révision précise)
+	$(KUBECTL) -n $(NS) rollout undo deploy/llm-server $(if $(REVISION),--to-revision=$(REVISION))
+	$(KUBECTL) -n $(NS) rollout status deploy/llm-server --timeout=300s

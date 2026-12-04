@@ -1,0 +1,45 @@
+# --- Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# --- Poids de modèles (jamais dans Git : voir models/registry.yaml)
+*.gguf
+*.safetensors
+*.bin
+models/cache/
+
+# --- Secrets et credentials (Workload Identity en phase 2 : aucune clé ne doit exister)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*-key.json
+*credentials*.json
+sa-*.json
+service-account*.json
+kubeconfig*
+.kube/
+
+# --- Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+.terraform.lock.hcl.bak
+
+# --- Résultats bruts (les résumés versionnés vont dans */results/summary*)
+loadtest/results/raw/
+benchmarks/results/raw/
+eval/results/raw/
+
+# --- Divers
+.DS_Store
+.idea/
+.vscode/

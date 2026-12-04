@@ -1,0 +1,42 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: make lint PY=python
+      - run: make test PY=python
+
+  smoke-llm:
+    # Construit l'image avec le petit modèle (0.5B) et vérifie qu'elle répond.
+    needs: lint-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: make build-llm PY=python
+      - run: make run-llm PY=python
+      - run: make smoke PY=python
+      - if: failure()
+        run: docker logs llm-server || true
+      - if: always()
+        run: make stop-llm PY=python

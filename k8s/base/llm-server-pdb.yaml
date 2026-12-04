@@ -1,0 +1,10 @@
+# Évite qu'un drain de nœud supprime tous les réplicas d'un coup.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: llm-server
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: llm-server
