@@ -20,6 +20,7 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: make lint PY=python
       - run: make test PY=python
+      - run: make test-alerts PY=python
 
   smoke-llm:
     # Construit l'image avec le petit modèle (0.5B) et vérifie qu'elle répond.

@@ -1,0 +1,92 @@
+# Tests unitaires des alertes (promtool) sur des séries synthétiques.
+# Lancer : make test-alerts
+# Le fichier de règles est généré depuis le PrometheusRule par scripts/extract_rules.py.
+
+rule_files:
+  - llm-rules.extracted.yaml
+
+evaluation_interval: 15s
+
+tests:
+  # 1. Requêtes lentes (toutes entre 5 et 30 s) : p95 ≈ 28,75 s > 20 s -> alerte.
+  - interval: 15s
+    input_series:
+      - series: 'llm_request_duration_seconds_bucket{le="1"}'
+        values: "0x40"
+      - series: 'llm_request_duration_seconds_bucket{le="5"}'
+        values: "0x40"
+      - series: 'llm_request_duration_seconds_bucket{le="30"}'
+        values: "0+10x40"
+      - series: 'llm_request_duration_seconds_bucket{le="+Inf"}'
+        values: "0+10x40"
+    alert_rule_test:
+      - eval_time: 1m       # condition vraie, mais pas encore depuis 2 min
+        alertname: LLMLatencyP95High
+        exp_alerts: []
+      - eval_time: 8m
+        alertname: LLMLatencyP95High
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: llm
+            exp_annotations:
+              summary: Latence p95 du LLM au-dessus de 20 s
+              description: La latence p95 de bout en bout dépasse l'objectif de 20 s depuis 2 minutes.
+              runbook: docs/runbooks.md#llmlatencyp95high
+
+  # 2. Requêtes rapides (toutes sous 1 s) : pas d'alerte.
+  - interval: 15s
+    input_series:
+      - series: 'llm_request_duration_seconds_bucket{le="1"}'
+        values: "0+10x40"
+      - series: 'llm_request_duration_seconds_bucket{le="+Inf"}'
+        values: "0+10x40"
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: LLMLatencyP95High
+        exp_alerts: []
+
+  # 3. File d'attente non vide pendant plus d'1 min -> alerte ; brève -> rien.
+  - interval: 15s
+    input_series:
+      - series: 'llamacpp:requests_deferred{namespace="llm", pod="llm-server-a"}'
+        values: "0 0 2x12"
+      - series: 'llamacpp:requests_deferred{namespace="llm", pod="llm-server-b"}'
+        values: "0 0 1x12"
+    alert_rule_test:
+      - eval_time: 45s
+        alertname: LLMQueueBacklog
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: LLMQueueBacklog
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: llm
+            exp_annotations:
+              summary: Requêtes en file d'attente sur le LLM
+              description: Des requêtes attendent un slot libre depuis plus d'une minute, la capacité est saturée.
+              runbook: docs/runbooks.md#llmqueuebacklog
+    promql_expr_test:
+      - expr: llm:requests_deferred:sum
+        eval_time: 2m
+        exp_samples:
+          - labels: "llm:requests_deferred:sum"
+            value: 3
+
+  # 4. Plus aucun réplica disponible -> alerte critique.
+  - interval: 15s
+    input_series:
+      - series: 'kube_deployment_status_replicas_available{namespace="llm", deployment="llm-server"}'
+        values: "1 1 0x12"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: LLMServerUnavailable
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              team: llm
+            exp_annotations:
+              summary: Aucun réplica du LLM disponible
+              description: Le Deployment llm-server n'a aucun réplica prêt depuis plus d'une minute.
+              runbook: docs/runbooks.md#llmserverunavailable

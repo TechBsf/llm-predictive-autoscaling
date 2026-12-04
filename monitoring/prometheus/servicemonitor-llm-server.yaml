@@ -1,0 +1,16 @@
+# Prometheus scrape /metrics de llama.cpp (llamacpp:*) toutes les 15 s.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: llm-server
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames: [llm]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: llm-server
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

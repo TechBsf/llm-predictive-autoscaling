@@ -22,8 +22,15 @@ NS ?= llm
 REGISTRY ?= localhost:5001
 OVERLAY ?= k8s/overlays/local
 
+# Monitoring (kube-prometheus-stack, version épinglée)
+HELM ?= helm
+KPS_VERSION ?= 94.5.0
+MON_NS ?= monitoring
+PROM_IMAGE ?= quay.io/prometheus/prometheus:v3.16.0
+
 .PHONY: help venv lint fmt test build-llm run-llm wait-llm smoke logs-llm stop-llm \
-	cluster-up cluster-down push-llm deploy k8s-status k8s-smoke rollout-history rollback
+	cluster-up cluster-down push-llm deploy k8s-status k8s-smoke rollout-history rollback \
+	monitoring-up monitoring-down test-alerts grafana grafana-password prometheus-ui alerts
 
 help: ## Affiche cette aide
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -106,3 +113,38 @@ rollout-history: ## Historique des révisions du Deployment
 rollback: ## Revient à la révision précédente (REVISION=<n> pour une révision précise)
 	$(KUBECTL) -n $(NS) rollout undo deploy/llm-server $(if $(REVISION),--to-revision=$(REVISION))
 	$(KUBECTL) -n $(NS) rollout status deploy/llm-server --timeout=300s
+
+# --- Monitoring ----------------------------------------------------------------
+
+monitoring-up: ## Installe Prometheus, Grafana, Alertmanager + règles et dashboard du projet
+	$(HELM) repo add prometheus-community https://prometheus-community.github.io/helm-charts --force-update >/dev/null
+	$(HELM) upgrade --install kps prometheus-community/kube-prometheus-stack --version $(KPS_VERSION) \
+		-n $(MON_NS) --create-namespace -f monitoring/helm/kube-prometheus-stack.values.yaml \
+		--wait --timeout 15m
+	$(KUBECTL) apply -k monitoring
+
+monitoring-down: ## Désinstalle la stack de monitoring
+	-$(KUBECTL) delete -k monitoring --ignore-not-found
+	-$(HELM) uninstall kps -n $(MON_NS)
+
+test-alerts: ## Tests unitaires des alertes (promtool, via Docker)
+	$(PY) scripts/extract_rules.py monitoring/prometheus/llm-rules.yaml \
+		monitoring/prometheus/tests/llm-rules.extracted.yaml
+	docker run --rm -v "$(CURDIR)/monitoring/prometheus/tests:/tests" --entrypoint promtool \
+		$(PROM_IMAGE) test rules /tests/llm-rules.test.yaml
+
+grafana-password: ## Affiche le mot de passe admin Grafana (généré par le chart)
+	@$(KUBECTL) -n $(MON_NS) get secret kps-grafana -o jsonpath='{.data.admin-password}' | base64 -d; echo
+
+grafana: ## Grafana sur http://localhost:3000 (utilisateur admin)
+	$(KUBECTL) -n $(MON_NS) port-forward svc/kps-grafana 3000:80
+
+prometheus-ui: ## Prometheus sur http://localhost:9090
+	$(KUBECTL) -n $(MON_NS) port-forward svc/kps-prometheus 9090:9090
+
+alerts: ## Liste les alertes LLM (pending / firing)
+	@$(KUBECTL) -n $(MON_NS) port-forward svc/kps-prometheus 9090:9090 >/dev/null & PF=$$!; \
+	trap "kill $$PF" EXIT; sleep 3; \
+	curl -s localhost:9090/api/v1/alerts | $(PY) -c "import json,sys; \
+	[print(a['state'].ljust(8), a['labels']['alertname']) for a in json.load(sys.stdin)['data']['alerts'] \
+	 if a['labels']['alertname'].startswith('LLM')] or print('aucune alerte LLM')"

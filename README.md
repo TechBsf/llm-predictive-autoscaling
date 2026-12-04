@@ -12,7 +12,7 @@ réactif classique (HPA), avec un assistant d'astreinte qui explique chaque aler
 |---|---|---|
 | a | Service LLM en conteneur | ✅ |
 | b | Cluster local kind + manifestes | ✅ |
-| c | Monitoring (Prometheus, Grafana, alertes) | ⏳ |
+| c | Monitoring (Prometheus, Grafana, alertes) | ✅ |
 | d | Métriques LLM + jeu d'évaluation | ⏳ |
 | e | HPA (réactif) | ⏳ |
 | f | Contrôleur prédictif | ⏳ |
@@ -27,7 +27,10 @@ réactif classique (HPA), avec un assistant d'astreinte qui explique chaque aler
 
 - Docker Desktop (backend WSL2) et une distribution **Ubuntu sous WSL2** pour `make` et bash.
 - Python 3.11+, `make`, `curl`.
-- Mémoire allouée à WSL2 : voir `%UserProfile%\.wslconfig` (recommandé sur 8 Go : 5 Go).
+- Mémoire allouée à WSL2 : **au moins 5 Go** à partir de l'étape c, via
+  `%UserProfile%\.wslconfig`. Avec les 4 Go par défaut (machine de 8 Go), kind, le LLM et la
+  stack de monitoring ne tiennent pas : l'OOM killer tue kube-apiserver sous charge
+  (voir [ADR 0006](docs/decisions/0006-monitoring.md)).
 
 ## Démarrage rapide (étape a)
 
@@ -58,6 +61,25 @@ make cluster-down
 Changer de modèle en cluster : `make build-llm push-llm MODEL=<id>`, puis modifier `newTag`
 dans [`k8s/overlays/local/kustomization.yaml`](k8s/overlays/local/kustomization.yaml),
 commiter et `make deploy`.
+
+## Monitoring (étape c)
+
+```bash
+make monitoring-up      # kube-prometheus-stack (chart 94.5.0) + ServiceMonitor, règles, dashboard
+make test-alerts        # tests unitaires des alertes avec promtool
+make grafana-password   # mot de passe admin généré par le chart
+make grafana            # http://localhost:3000 -> dashboard « LLM serving »
+make alerts             # alertes LLM en cours (pending / firing)
+```
+
+| Alerte | Condition | Gravité |
+|---|---|---|
+| `LLMLatencyP95High` | latence p95 > 20 s pendant 2 min (histogramme de la gateway, étape d) | warning |
+| `LLMQueueBacklog` | requêtes en file d'attente pendant 1 min | warning |
+| `LLMServerUnavailable` | aucun réplica prêt pendant 1 min | critical |
+
+Seuils = objectifs choisis, à recalibrer après les tests de charge.
+Procédures : [`docs/runbooks.md`](docs/runbooks.md).
 
 ## Versionnage des modèles
 

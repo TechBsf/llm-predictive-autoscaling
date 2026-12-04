@@ -1,0 +1,16 @@
+# Ressources de monitoring propres au projet (la stack elle-même est installée par Helm).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: monitoring
+resources:
+  - prometheus/servicemonitor-llm-server.yaml
+  - prometheus/llm-rules.yaml
+# Le sidecar Grafana charge tout ConfigMap portant le label grafana_dashboard.
+configMapGenerator:
+  - name: grafana-dashboard-llm-serving
+    files:
+      - grafana/dashboards/llm-serving.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"

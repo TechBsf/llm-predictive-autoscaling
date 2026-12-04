@@ -43,3 +43,4 @@ eval/results/raw/
 .DS_Store
 .idea/
 .vscode/
+monitoring/prometheus/tests/llm-rules.extracted.yaml

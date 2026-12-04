@@ -1,0 +1,39 @@
+# Runbooks des alertes
+
+Chaque alerte de `monitoring/prometheus/llm-rules.yaml` pointe ici (annotation `runbook`).
+L'assistant d'astreinte (étape g) recevra aussi ce contexte.
+
+## LLMLatencyP95High
+
+**Signification :** la latence p95 de bout en bout dépasse l'objectif de 20 s depuis 2 min.
+
+**Vérifier :**
+1. `make alerts` : `LLMQueueBacklog` est-elle active aussi ? Si oui, c'est un manque de capacité.
+2. Dashboard « LLM serving » : CPU utilisé / limite proche de 100 % ? Nombre de réplicas ?
+3. Débit de tokens générés : en baisse alors que la charge monte ? Possible contention CPU.
+
+**Actions :**
+- Capacité insuffisante : vérifier que l'autoscaler ajoute des réplicas ; sinon augmenter
+  `replicas` (ou `maxReplicas`) temporairement.
+- Prompts anormalement longs : vérifier `llm:prompt_tokens:rate1m`.
+
+## LLMQueueBacklog
+
+**Signification :** des requêtes attendent un slot libre depuis plus d'1 min ;
+tous les slots (`LLAMA_ARG_N_PARALLEL` par réplica) sont occupés.
+
+**Vérifier :** nombre de réplicas prêts, pods en `Pending` (manque de ressources sur les nœuds)
+ou en démarrage (pull de l'image : environ 60 s sur un nœud sans l'image).
+
+**Actions :** ajouter des réplicas ; si des pods restent `Pending`, la limite vient des nœuds.
+
+## LLMServerUnavailable
+
+**Signification :** aucun réplica de `llm-server` n'est prêt depuis plus d'1 min.
+
+**Vérifier :**
+1. `make k8s-status` : pods en `CrashLoopBackOff`, `ImagePullBackOff`, `Pending` ?
+2. `kubectl -n llm logs deploy/llm-server` : erreur de chargement du modèle ?
+3. `kubectl -n llm describe pod <pod>` : OOMKilled (limite 768 Mio) ? sonde en échec ?
+
+**Actions :** si un déploiement récent est en cause, `make rollback` (puis `git revert`).

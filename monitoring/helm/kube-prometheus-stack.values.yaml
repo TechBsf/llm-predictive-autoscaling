@@ -1,0 +1,94 @@
+# kube-prometheus-stack (chart 94.5.0), version allégée pour kind sur une machine de 8 Go.
+# Aucun mot de passe ici : sans grafana.adminPassword, le chart en génère un aléatoire
+# dans le Secret kps-grafana (voir `make grafana-password`).
+
+fullnameOverride: kps   # noms de services courts et stables : kps-prometheus, kps-alertmanager...
+
+# Composants inaccessibles ou inutiles dans kind (et coûteux en mémoire).
+kubeEtcd: {enabled: false}
+kubeControllerManager: {enabled: false}
+kubeScheduler: {enabled: false}
+kubeProxy: {enabled: false}
+nodeExporter: {enabled: false}        # les métriques CPU/mémoire des pods viennent du kubelet (cAdvisor)
+windowsMonitoring: {enabled: false}
+
+defaultRules:
+  create: true
+  rules:
+    etcd: false
+    kubeControllerManager: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    kubeProxy: false
+    kubeApiserverAvailability: false
+    kubeApiserverBurnrate: false
+    kubeApiserverHistogram: false
+    kubeApiserverSlos: false
+    node: false
+    nodeExporterAlerting: false
+    nodeExporterRecording: false
+    windows: false
+
+prometheus:
+  prometheusSpec:
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    retention: 2d
+    # Prometheus prend en compte tous les ServiceMonitor / PrometheusRule du cluster,
+    # pas seulement ceux étiquetés avec le nom de la release Helm.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests: {cpu: 100m, memory: 300Mi}
+      limits: {memory: 800Mi}
+
+alertmanager:
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      receiver: "null"
+      group_by: [alertname, namespace]
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+      routes:
+        # Alerte de test « toujours active » de la stack : ignorée.
+        - receiver: "null"
+          matchers: ['alertname = "Watchdog"']
+      # Étape g : route vers le webhook de l'assistant d'astreinte.
+    receivers:
+      - name: "null"
+  alertmanagerSpec:
+    resources:
+      requests: {cpu: 10m, memory: 32Mi}
+      limits: {memory: 128Mi}
+
+grafana:
+  defaultDashboardsEnabled: false   # économise la mémoire ; seul notre dashboard est chargé
+  persistence: {enabled: false}     # les dashboards viennent du dépôt (ConfigMap), rien à persister
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+  # Mesuré au premier démarrage (Grafana 13) : ~196 Mo hors pages de fichier, 115 % CPU.
+  # Avec 256 Mio, le noyau relisait sans cesse les binaires des plugins : démarrage
+  # interminable, puis redémarrage par la liveness. 512 Mio laisse de la marge.
+  resources:
+    requests: {cpu: 50m, memory: 256Mi}
+    limits: {memory: 512Mi}
+  # Premier démarrage lent sur une petite machine (enregistrement des plugins) :
+  # la liveness ne doit pas tuer Grafana avant qu'il ait fini.
+  livenessProbe:
+    initialDelaySeconds: 180
+
+kube-state-metrics:
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {memory: 128Mi}
+
+prometheusOperator:
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 256Mi}

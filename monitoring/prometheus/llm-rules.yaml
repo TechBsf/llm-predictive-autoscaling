@@ -1,0 +1,72 @@
+# Règles d'enregistrement et alertes du serving LLM.
+# Testées unitairement par promtool : `make test-alerts`.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: llm-serving
+  namespace: monitoring
+spec:
+  groups:
+    # Règles d'enregistrement : séries pré-calculées et nommées, réutilisées par le
+    # dashboard, les alertes et, plus tard, par l'autoscaler prédictif (features).
+    - name: llm-serving.recording
+      interval: 15s
+      rules:
+        - record: llm:replicas_available
+          expr: sum(kube_deployment_status_replicas_available{namespace="llm", deployment="llm-server"})
+        - record: llm:requests_processing:sum
+          expr: sum(llamacpp:requests_processing{namespace="llm"})
+        # File d'attente : requêtes en attente d'un slot libre.
+        - record: llm:requests_deferred:sum
+          expr: sum(llamacpp:requests_deferred{namespace="llm"})
+        - record: llm:generated_tokens:rate1m
+          expr: sum(rate(llamacpp:tokens_predicted_total{namespace="llm"}[1m]))
+        - record: llm:prompt_tokens:rate1m
+          expr: sum(rate(llamacpp:prompt_tokens_total{namespace="llm"}[1m]))
+        # Utilisation CPU rapportée à la limite (1 = tous les réplicas au maximum).
+        - record: llm:cpu_usage:ratio
+          expr: |
+            sum(rate(container_cpu_usage_seconds_total{namespace="llm", container="llm-server"}[1m]))
+            /
+            sum(kube_pod_container_resource_limits{namespace="llm", container="llm-server", resource="cpu"})
+        # Latence de bout en bout : histogramme exposé par la gateway (étape d).
+        # llama.cpp n'expose pas d'histogramme, donc pas de p95 possible sans la gateway.
+        - record: llm:request_duration_seconds:p95_5m
+          expr: histogram_quantile(0.95, sum by (le) (rate(llm_request_duration_seconds_bucket[5m])))
+
+    - name: llm-serving.alerts
+      rules:
+        # Seuil = objectif de service (SLO) choisi, pas une mesure : à recalibrer
+        # après les tests de charge (étape h).
+        - alert: LLMLatencyP95High
+          expr: llm:request_duration_seconds:p95_5m > 20
+          for: 2m
+          labels:
+            severity: warning
+            team: llm
+          annotations:
+            summary: Latence p95 du LLM au-dessus de 20 s
+            description: La latence p95 de bout en bout dépasse l'objectif de 20 s depuis 2 minutes.
+            runbook: docs/runbooks.md#llmlatencyp95high
+
+        - alert: LLMQueueBacklog
+          expr: llm:requests_deferred:sum > 0
+          for: 1m
+          labels:
+            severity: warning
+            team: llm
+          annotations:
+            summary: Requêtes en file d'attente sur le LLM
+            description: Des requêtes attendent un slot libre depuis plus d'une minute, la capacité est saturée.
+            runbook: docs/runbooks.md#llmqueuebacklog
+
+        - alert: LLMServerUnavailable
+          expr: (llm:replicas_available == 0) or absent(llm:replicas_available)
+          for: 1m
+          labels:
+            severity: critical
+            team: llm
+          annotations:
+            summary: Aucun réplica du LLM disponible
+            description: Le Deployment llm-server n'a aucun réplica prêt depuis plus d'une minute.
+            runbook: docs/runbooks.md#llmserverunavailable
