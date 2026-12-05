@@ -52,6 +52,14 @@ spec:
         # Réplicas qu'il faudrait pour la charge actuelle (2 slots par réplica, sans plafond).
         - record: llm:replicas_needed:reactive
           expr: ceil(llm:gateway_inflight:sum / 2)
+        # Prévision (étape f). Même série que celle que prédit le predictor (features.LOAD_QUERY).
+        - record: llm:load:avg1m
+          expr: sum(avg_over_time(llm_gateway_inflight_requests{namespace="llm"}[1m]))
+        - record: llm:predicted_inflight
+          expr: max(llm_predicted_inflight{namespace="llm"})
+        # Erreur de la prévision faite il y a 90 s (horizon du modèle) par rapport à la réalité.
+        - record: llm:predictor_abs_error:h90
+          expr: abs(llm:load:avg1m - (llm:predicted_inflight offset 90s))
 
     - name: llm-serving.alerts
       rules:
@@ -101,3 +109,15 @@ spec:
             summary: Autoscaler du LLM au maximum avec une file d'attente
             description: Le HPA demande le nombre maximal de réplicas et des requêtes attendent encore depuis 5 minutes.
             runbook: docs/runbooks.md#llmautoscaleratmax
+        # Le predictor ne publie plus de prévision : KEDA est en repli (2 réplicas) en mode
+        # prédictif ; en mode hybride, seul le déclencheur réactif reste utile.
+        - alert: LLMPredictorStale
+          expr: (time() - max(llm_predictor_last_success_timestamp_seconds{namespace="llm"})) > 120
+          for: 2m
+          labels:
+            severity: warning
+            team: llm
+          annotations:
+            summary: Le predictor ne publie plus de prévision
+            description: Aucune prévision réussie depuis plus de 2 minutes ; l'autoscaling prédictif est en repli.
+            runbook: docs/runbooks.md#llmpredictorstale

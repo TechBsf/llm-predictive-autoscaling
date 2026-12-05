@@ -123,3 +123,37 @@ tests:
         exp_samples:
           - labels: "llm:replicas_needed:reactive"
             value: 3
+
+  # 6. Erreur de prévision : la prévision d'il y a 90 s (4) comparée à la charge actuelle (5).
+  - interval: 15s
+    input_series:
+      - series: 'llm_gateway_inflight_requests{namespace="llm", pod="g"}'
+        values: "5x40"
+      - series: 'llm_predicted_inflight{namespace="llm", model_version="v", horizon_s="90"}'
+        values: "4x40"
+    promql_expr_test:
+      - expr: llm:predictor_abs_error:h90
+        eval_time: 5m
+        exp_samples:
+          - labels: "llm:predictor_abs_error:h90"
+            value: 1
+
+  # 7. Predictor bloqué : dernière réussite à t=0, alerte après 2 min + 2 min.
+  - interval: 15s
+    input_series:
+      - series: 'llm_predictor_last_success_timestamp_seconds{namespace="llm", pod="p"}'
+        values: "0x40"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: LLMPredictorStale
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: LLMPredictorStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: llm
+            exp_annotations:
+              summary: Le predictor ne publie plus de prévision
+              description: Aucune prévision réussie depuis plus de 2 minutes ; l'autoscaling prédictif est en repli.
+              runbook: docs/runbooks.md#llmpredictorstale

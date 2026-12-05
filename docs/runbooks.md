@@ -50,3 +50,19 @@ requêtes attendent encore depuis 5 min. L'autoscaling ne peut plus absorber la 
 
 **Actions :** relever `maxReplicaCount` s'il reste de la capacité sur les nœuds ; sinon ajouter
 des nœuds (GKE : cluster autoscaler), limiter le débit à l'entrée ou servir un modèle plus léger.
+
+## LLMPredictorStale
+
+**Signification :** le predictor n'a publié aucune prévision depuis plus de 2 min. En mode
+prédictif, KEDA ne reçoit plus de signal et applique son repli (2 réplicas) ; en mode
+hybride, le déclencheur réactif continue de fonctionner.
+
+**Vérifier :**
+1. `kubectl -n llm get pods -l app.kubernetes.io/name=predictor` et ses logs
+   (`prévision impossible : historique incomplet` = trou dans les données de Prometheus).
+2. Prometheus répond-il ? (`make prometheus-ui`)
+3. `kubectl -n llm describe scaledobject llm-server` : état du repli (`FALLBACK True`).
+
+**Actions :** si le modèle déployé est en cause, revenir à la version précédente
+(`kubectl -n llm rollout undo deploy/predictor`, puis corriger dans Git) ; sinon, passer
+en mode réactif ou hybride (`make autoscaling MODE=hybrid`).

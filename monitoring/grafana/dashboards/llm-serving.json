@@ -800,6 +800,81 @@
           }
         }
       ]
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "Prévision : charge réelle et prévue (étape f)",
+      "description": "Charge = requêtes en cours moyennées sur 1 min. « Prévue pour maintenant » = prévision publiée il y a 90 s (horizon du modèle) : si elle suit la charge réelle, le modèle anticipe correctement. « Prévue à +90 s » = ce que KEDA utilise maintenant en mode prédictif.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 53,
+        "w": 24,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          },
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "llm:load:avg1m",
+          "legendFormat": "charge réelle (moy. 1 min)",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "expr": "llm:predicted_inflight offset 90s",
+          "legendFormat": "prévue pour maintenant (il y a 90 s)",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "expr": "llm:predicted_inflight",
+          "legendFormat": "prévue à +90 s (signal KEDA)",
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "expr": "llm:predictor_abs_error:h90",
+          "legendFormat": "erreur absolue",
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ]
     }
   ],
   "templating": {
