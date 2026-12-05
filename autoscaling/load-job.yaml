@@ -4,14 +4,14 @@
 # contrôleurs (KEDA, kube-state-metrics) perdent l'API et l'expérience est faussée
 # (constaté, voir ADR 0008). Ici le trafic passe par le Service, comme un vrai client.
 # Réutilise l'image de la gateway (Python + httpx) ; le script vient d'un ConfigMap
-# créé par `make load-steps` à partir de scripts/load_steps.py.
+# créé par `make load` à partir de scripts/loadgen.py.
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: load-steps
+  name: loadgen
   namespace: llm
   labels:
-    app.kubernetes.io/name: load-steps
+    app.kubernetes.io/name: loadgen
     app.kubernetes.io/part-of: llm-predictive-autoscaling
 spec:
   backoffLimit: 0
@@ -19,7 +19,7 @@ spec:
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: load-steps
+        app.kubernetes.io/name: loadgen
     spec:
       restartPolicy: Never
       securityContext:
@@ -29,15 +29,11 @@ spec:
       containers:
         - name: load
           image: localhost:5001/gateway:0.2.0
-          command: ["python", "/scripts/load_steps.py"]
-          args:
-            - --url=http://gateway:8000
-            - --steps=$(LOAD_STEPS)
-            - --output=/tmp/steps.csv
-            - --print-csv
+          # LOAD_ARGS est remplacé par `make load` (profil, durée, graine...).
+          command: ["sh", "-c", "python /scripts/loadgen.py --url=http://gateway:8000 --output=/tmp/requests.csv --print-csv $LOAD_ARGS"]
           env:
-            - name: LOAD_STEPS
-              value: "1:60,6:300,0:300"
+            - name: LOAD_ARGS
+              value: "--profile steps --steps 1:60,6:300,0:300"
           resources:
             requests: { cpu: 100m, memory: 64Mi }
             limits: { cpu: 500m, memory: 128Mi }
@@ -50,6 +46,6 @@ spec:
             - { name: tmp, mountPath: /tmp }
       volumes:
         - name: scripts
-          configMap: { name: load-steps-script }
+          configMap: { name: loadgen-script }
         - name: tmp
           emptyDir: {}
