@@ -1,0 +1,63 @@
+# Autoscaling HYBRIDE de llm-server (étape f) : deux déclencheurs, le HPA retient le plus
+# grand nombre de réplicas demandé. Le réactif couvre ce que personne ne peut prévoir
+# (pic soudain) ; le prédictif anticipe les montées régulières.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: llm-server
+  namespace: llm
+  labels:
+    app.kubernetes.io/part-of: llm-predictive-autoscaling
+    autoscaling.llmops/mode: hybrid
+spec:
+  scaleTargetRef:
+    name: llm-server
+  minReplicaCount: 1
+  # Plafond LOCAL : le worker kind (Codespaces) a 4 CPU ; en local, un réplica réserve 1 CPU
+  # (QoS Guaranteed) et le reste du cluster ~0,5 CPU : un 4e réplica resterait Pending.
+  # Sur GKE, ce plafond sera relevé (le cluster autoscaler ajoute des nœuds).
+  maxReplicaCount: 3
+  pollingInterval: 15        # = intervalle de scrape Prometheus : interroger plus vite n'apporte rien
+  # Si Prometheus ne répond plus 3 fois de suite, on se replie sur 2 réplicas
+  # (mieux vaut payer un réplica de trop que saturer à l'aveugle).
+  fallback:
+    failureThreshold: 3
+    replicas: 2
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          # Monter tout de suite : un pod LLM met des dizaines de secondes à être prêt.
+          stabilizationWindowSeconds: 0
+          policies:
+            - type: Pods
+              value: 1
+              periodSeconds: 15
+        scaleDown:
+          # Descendre lentement : éviter le yo-yo, chaque remontée recoûte un démarrage.
+          stabilizationWindowSeconds: 180
+          policies:
+            - type: Pods
+              value: 1
+              periodSeconds: 60
+  triggers:
+    - type: prometheus
+      name: predicted
+      metricType: AverageValue
+      metadata:
+        serverAddress: http://kps-prometheus.monitoring.svc:9090
+        # Charge PRÉVUE à t + horizon (90 s) par le predictor ; même cible que le réactif.
+        # Si le predictor tombe, sa série disparaît : erreur, donc repli (2 réplicas).
+        query: max(llm_predicted_inflight{namespace="llm"})
+        threshold: "2"
+        ignoreNullValues: "false"
+    - type: prometheus
+      name: inflight
+      metricType: AverageValue
+      metadata:
+        serverAddress: http://kps-prometheus.monitoring.svc:9090
+        # Charge totale ; le HPA calcule ceil(charge / cible) réplicas.
+        query: sum(llm_gateway_inflight_requests{namespace="llm"})
+        # 2 = slots par réplica (LLAMA_ARG_N_PARALLEL) : au-delà, les requêtes attendent.
+        threshold: "2"
+        ignoreNullValues: "false"   # métrique absente = erreur (donc fallback), pas zéro

@@ -1,0 +1,16 @@
+# Prévision de charge publiée pour KEDA (llm_predicted_inflight) et santé du predictor.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: predictor
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames: [llm]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: predictor
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

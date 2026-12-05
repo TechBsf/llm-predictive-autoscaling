@@ -5,6 +5,7 @@ namespace: monitoring
 resources:
   - prometheus/servicemonitor-llm-server.yaml
   - prometheus/servicemonitor-gateway.yaml
+  - prometheus/servicemonitor-predictor.yaml
   - prometheus/llm-rules.yaml
 # Le sidecar Grafana charge tout ConfigMap portant le label grafana_dashboard.
 configMapGenerator:

@@ -1,0 +1,67 @@
+# Service de prévision de charge (predictor/). Déployé par `make predictor-deploy`, une fois
+# un modèle entraîné et promu : sans modèle, il n'y a rien à servir.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: predictor
+  namespace: llm
+  labels:
+    app.kubernetes.io/name: predictor
+    app.kubernetes.io/component: autoscaling
+    app.kubernetes.io/part-of: llm-predictive-autoscaling
+spec:
+  # Un seul réplica : deux predictors publieraient deux séries ; KEDA prend le max, sans
+  # danger, mais sans intérêt. S'il tombe, KEDA applique son repli (2 réplicas LLM).
+  replicas: 1
+  revisionHistoryLimit: 5
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: predictor
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: predictor
+        app.kubernetes.io/part-of: llm-predictive-autoscaling
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: predictor
+          image: localhost:5001/predictor:0.1.0
+          env:
+            - name: MODEL_VERSION        # version servie ; la changer = rollout, rollback possible
+              value: load-h90-v1
+            - name: PROMETHEUS_URL
+              value: http://kps-prometheus.monitoring.svc:9090
+          ports:
+            - { name: http, containerPort: 8000 }
+          readinessProbe:
+            httpGet: { path: /metrics, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /metrics, port: http }
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: predictor
+  namespace: llm
+  labels:
+    app.kubernetes.io/name: predictor
+    app.kubernetes.io/part-of: llm-predictive-autoscaling
+spec:
+  selector:
+    app.kubernetes.io/name: predictor
+  ports:
+    - { name: http, port: 8000, targetPort: http }

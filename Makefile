@@ -38,13 +38,24 @@ PROM_IMAGE ?= quay.io/prometheus/prometheus:v3.16.0
 # Autoscaling (KEDA, version épinglée). MODE = reactive | predictive | hybrid (étape f).
 KEDA_VERSION ?= 2.21.1
 MODE ?= reactive
-LOAD_STEPS ?= 1:60,6:300,0:300
+# Charge (scripts/loadgen.py, exécuté dans le cluster). RUN = nom des fichiers de résultats.
+LOAD_ARGS ?= --profile steps --steps 1:60,6:300,0:300
+RUN ?= run-$(shell date -u +%Y%m%dT%H%M%SZ)
+
+# Prévision (étape f)
+PREDICTOR_VERSION ?= $(shell cat predictor/VERSION)
+PREDICTOR_IMAGE ?= predictor:$(PREDICTOR_VERSION)
+HORIZON ?= 90
+PERIOD ?= 900
+# Profil « journée » : 4 cycles de 15 min ; SEED change le bruit et les pics.
+DAY_ARGS ?= --profile day --period $(PERIOD) --duration 3600
 
 .PHONY: help venv lint fmt test build-llm run-llm wait-llm smoke logs-llm stop-llm \
 	cluster-up cluster-down push-llm deploy k8s-status k8s-smoke rollout-history rollback \
 	monitoring-up monitoring-down test-alerts grafana grafana-password prometheus-ui alerts \
 	build-gateway push-gateway run-stack stop-stack eval k8s-eval \
-	keda-up keda-down autoscaling autoscaling-off hpa-status load-steps
+	keda-up keda-down autoscaling autoscaling-off hpa-status load \
+	build-predictor push-predictor predictor-deploy collect train compare
 
 help: ## Affiche cette aide
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -219,15 +230,46 @@ hpa-status: ## Signal, réplicas désirés / actuels et pods llm-server
 	@$(KUBECTL) -n $(NS) get hpa keda-hpa-llm-server
 	@$(KUBECTL) -n $(NS) get pods -l app.kubernetes.io/name=llm-server
 
-load-steps: ## Charge par paliers DANS le cluster (Job ; LOAD_STEPS=u:s,...)
-	$(KUBECTL) -n $(NS) delete job load-steps --ignore-not-found
-	$(KUBECTL) -n $(NS) create configmap load-steps-script --from-file=scripts/load_steps.py \
+load: ## Charge DANS le cluster (Job ; LOAD_ARGS="--profile day ...", RUN=nom)
+	$(KUBECTL) -n $(NS) delete job loadgen --ignore-not-found
+	$(KUBECTL) -n $(NS) create configmap loadgen-script --from-file=scripts/loadgen.py \
 		--dry-run=client -o yaml | $(KUBECTL) apply -f -
-	sed 's#value: "1:60,6:300,0:300"#value: "$(LOAD_STEPS)"#' autoscaling/load-job.yaml \
-		| $(KUBECTL) apply -f -
-	@echo "Suivi : make hpa-status ; logs : kubectl -n $(NS) logs -f job/load-steps"
-	$(KUBECTL) -n $(NS) wait job/load-steps --for=condition=complete --timeout=60m
+	sed 's#value: "--profile steps --steps 1:60,6:300,0:300"#value: "$(LOAD_ARGS)"#' \
+		autoscaling/load-job.yaml | $(KUBECTL) apply -f -
+	@echo "Suivi : make hpa-status ; logs : kubectl -n $(NS) logs -f job/loadgen"
+	$(KUBECTL) -n $(NS) wait job/loadgen --for=condition=complete --timeout=3h
 	@mkdir -p loadtest/results/raw
-	$(KUBECTL) -n $(NS) logs job/load-steps | sed -n '/^--- CSV ---$$/,$$p' | tail -n +2 \
-		> loadtest/results/raw/steps-$$(date -u +%Y%m%dT%H%M%SZ).csv
-	$(KUBECTL) -n $(NS) logs job/load-steps | sed '/^--- CSV ---$$/,$$d'
+	$(KUBECTL) -n $(NS) logs job/loadgen > loadtest/results/raw/$(RUN).log
+	sed -n '/^--- CSV ---$$/,/^--- SCHEDULE ---$$/p' loadtest/results/raw/$(RUN).log \
+		| sed '1d;$$d' > loadtest/results/raw/$(RUN).csv
+	sed -n '/^--- SCHEDULE ---$$/,$$p' loadtest/results/raw/$(RUN).log | sed '1d' \
+		> loadtest/results/raw/$(RUN).schedule.csv
+	sed '/^--- CSV ---$$/,$$d' loadtest/results/raw/$(RUN).log
+
+# --- Prévision (étape f) ---------------------------------------------------------
+
+build-predictor: ## Image du predictor (code + toutes les versions de modèle)
+	docker build -f predictor/Dockerfile -t $(PREDICTOR_IMAGE) .
+
+push-predictor: build-predictor ## Pousse le predictor dans le registre local
+	docker tag $(PREDICTOR_IMAGE) $(REGISTRY)/$(PREDICTOR_IMAGE)
+	docker push $(REGISTRY)/$(PREDICTOR_IMAGE)
+
+predictor-deploy: ## Déploie le predictor (version de modèle : autoscaling/predictor/deployment.yaml)
+	$(KUBECTL) apply -f autoscaling/predictor/deployment.yaml
+	$(KUBECTL) -n $(NS) rollout status deploy/predictor --timeout=180s
+
+collect: ## Exporte la charge depuis Prometheus (START=, END= en ISO UTC, OUT=fichier.csv)
+	$(KUBECTL) -n $(MON_NS) port-forward svc/kps-prometheus 9090:9090 >/dev/null & PF=$$!; \
+	trap "kill $$PF" EXIT; sleep 3; \
+	PYTHONPATH=predictor/src $(PY) predictor/collect.py --start $(START) --end $(END) --out $(OUT)
+
+train: ## Entraîne et passe la porte de promotion (VERSION=load-h90-vN, DATA="fichiers")
+	PYTHONPATH=predictor/src $(PY) predictor/train.py --data $(DATA) --version $(VERSION) \
+		--horizon $(HORIZON) --period $(PERIOD)
+
+compare: ## Résume un run (RUN=nom, MODE=reactive|predictive|hybrid)
+	$(KUBECTL) -n $(MON_NS) port-forward svc/kps-prometheus 9090:9090 >/dev/null & PF=$$!; \
+	trap "kill $$PF" EXIT; sleep 3; \
+	PYTHONPATH=scripts $(PY) scripts/compare_runs.py --run loadtest/results/raw/$(RUN) \
+		--mode $(MODE) --period $(PERIOD) --summary loadtest/results/summary-autoscaling.csv

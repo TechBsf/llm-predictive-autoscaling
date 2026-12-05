@@ -1,0 +1,8 @@
+# Overlay local + démarrage à froid simulé de 60 s (expériences de l'étape f).
+# make deploy OVERLAY=k8s/overlays/local-coldstart
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../local
+components:
+  - ../../components/simulated-cold-start

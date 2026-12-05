@@ -1,0 +1,39 @@
+# Démarrage à froid SIMULÉ de llm-server (étape f).
+# En local, l'image est déjà en cache sur l'unique worker : un pod est prêt en ~12 s, ce qui
+# ne laisse presque rien à gagner à la prévision. Sur un vrai cluster, un nouveau réplica
+# attend souvent un pull d'image (~62 s mesurés à l'étape b sur un nœud sans l'image) ou la
+# création d'un nœud (minutes). Cet initContainer attend COLD_START_S secondes pour
+# reproduire cet ordre de grandeur. C'est une simulation, signalée comme telle dans l'ADR 0009.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target:
+      kind: Deployment
+      name: llm-server
+    patch: |-
+      - op: add
+        path: /spec/template/spec/initContainers
+        value:
+          - name: simulated-cold-start
+            image: llm-server            # même image : rien de plus à tirer
+            command: ["sleep", "60"]
+            # requests = limits : le pod reste en QoS Guaranteed
+            resources:
+              requests: { cpu: 10m, memory: 16Mi }
+              limits: { cpu: 10m, memory: 16Mi }
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+# L'initContainer reprend exactement l'image du conteneur principal (pas de tag dupliqué).
+replacements:
+  - source:
+      kind: Deployment
+      name: llm-server
+      fieldPath: spec.template.spec.containers.[name=llm-server].image
+    targets:
+      - select:
+          kind: Deployment
+          name: llm-server
+        fieldPaths:
+          - spec.template.spec.initContainers.[name=simulated-cold-start].image
