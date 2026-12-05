@@ -1,0 +1,4 @@
+mode,run,requests,errors,p50_s,p95_s,p95_rising_s,over_slo_pct,replica_seconds,mean_replicas,under_capacity_pct,duration_s
+reactive,cmp-20261205T131727Z-seed2-reactive,693,0,8.4,21.59,23.56,6.5,4455,2.48,15.8,1799
+predictive,cmp-20261205T160724Z-seed2-predictive,761,0,7.79,18.27,18.46,2.4,4860,2.7,5.8,1799
+hybrid,cmp-20261205T160724Z-seed2-hybrid,782,0,7.51,18.26,19.24,3.2,4920,2.73,6.7,1799
