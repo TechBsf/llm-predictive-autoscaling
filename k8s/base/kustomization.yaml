@@ -9,3 +9,5 @@ resources:
   - llm-server-deployment.yaml
   - llm-server-service.yaml
   - llm-server-pdb.yaml
+  - gateway-deployment.yaml
+  - gateway-service.yaml

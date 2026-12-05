@@ -13,7 +13,7 @@ réactif classique (HPA), avec un assistant d'astreinte qui explique chaque aler
 | a | Service LLM en conteneur | ✅ |
 | b | Cluster local kind + manifestes | ✅ |
 | c | Monitoring (Prometheus, Grafana, alertes) | ✅ |
-| d | Métriques LLM + jeu d'évaluation | ⏳ |
+| d | Métriques LLM + jeu d'évaluation | ✅ |
 | e | HPA (réactif) | ⏳ |
 | f | Contrôleur prédictif | ⏳ |
 | g | Assistant d'astreinte | ⏳ |
@@ -31,6 +31,9 @@ réactif classique (HPA), avec un assistant d'astreinte qui explique chaque aler
   `%UserProfile%\.wslconfig`. Avec les 4 Go par défaut (machine de 8 Go), kind, le LLM et la
   stack de monitoring ne tiennent pas : l'OOM killer tue kube-apiserver sous charge
   (voir [ADR 0006](docs/decisions/0006-monitoring.md)).
+- Sur une machine de 8 Go, **fermer les applications lourdes (IDE, etc.) pendant les tests
+  de charge** : si Windows manque de RAM, il pagine la VM WSL sur disque et les latences
+  mesurées deviennent fausses (voir [ADR 0004](docs/decisions/0004-kind-registre-local.md)).
 
 ## Démarrage rapide (étape a)
 
@@ -48,8 +51,9 @@ Changer de modèle : `make build-llm run-llm smoke MODEL=qwen2.5-1.5b-q4km-v1`.
 ## Kubernetes local (étape b)
 
 ```bash
-make cluster-up       # kind (1 control-plane + 2 workers "workload=llm") + registre localhost:5001
+make cluster-up       # kind (1 control-plane + 1 worker "workload=llm") + registre localhost:5001
 make push-llm         # pousse llm-server:<modèle> dans le registre local
+make push-gateway     # pousse gateway:<version> (étape d)
 make deploy           # kubectl apply -k k8s/overlays/local + attente du rollout
 make k8s-status
 make k8s-smoke        # mêmes smoke tests, à travers le Service
@@ -81,6 +85,27 @@ make alerts             # alertes LLM en cours (pending / firing)
 Seuils = objectifs choisis, à recalibrer après les tests de charge.
 Procédures : [`docs/runbooks.md`](docs/runbooks.md).
 
+## Gateway, métriques LLM et évaluation (étape d)
+
+La gateway (FastAPI, compatible OpenAI) injecte le prompt versionné et mesure ce que
+l'utilisateur vit : temps avant le premier token, durée, tokens/s, longueur des réponses,
+requêtes en cours ([ADR 0007](docs/decisions/0007-gateway-et-evaluation.md)).
+
+```bash
+make build-gateway
+make run-stack PROMPT_VERSION=v1   # LLM + gateway en Docker (http://localhost:8000)
+make eval                          # 25 questions, porte de qualité eval/thresholds.yaml
+make stop-stack
+make push-gateway && make deploy && make k8s-eval   # même chose dans le cluster
+```
+
+Changer de prompt : créer `prompts/vN/system.yaml`, modifier `PROMPT_VERSION` dans
+[`k8s/base/gateway-deployment.yaml`](k8s/base/gateway-deployment.yaml), puis `make deploy`.
+La porte de qualité vérifie le total **et chaque catégorie** : un total identique peut cacher
+une régression (constaté entre les prompts v1 et v2, voir l'ADR).
+
+Historique des évaluations : [`eval/results/history.csv`](eval/results/) (rempli par `make eval`).
+
 ## Versionnage des modèles
 
 Voir [`models/registry.yaml`](models/registry.yaml) : chaque version pointe vers un commit
@@ -97,6 +122,8 @@ _À remplir à partir des mesures (aucun chiffre n'est estimé)._
 | Démarrage d'un pod, image en cache sur le nœud | `[À MESURER]` | `[À MESURER]` |
 | TTFT p95 | `[À MESURER]` | `[À MESURER]` |
 | Tokens/s par réplica | `[À MESURER]` | `[À MESURER]` |
+| Évaluation prompt v1 (réussite / latence p50) | `[À MESURER]` | `[À MESURER]` |
+| Évaluation prompt v2 (réussite / latence p50) | `[À MESURER]` | `[À MESURER]` |
 
 ## Limites
 

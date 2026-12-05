@@ -1,0 +1,16 @@
+# Métriques vues par l'utilisateur : TTFT, durée, longueur des réponses, tokens/s.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: gateway
+  namespace: monitoring
+spec:
+  namespaceSelector:
+    matchNames: [llm]
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: gateway
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

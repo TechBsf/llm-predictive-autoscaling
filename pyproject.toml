@@ -12,6 +12,10 @@ target-version = "py311"
 select = ["E", "F", "I", "B", "UP", "S"]
 ignore = ["S101"]  # assert est normal dans les tests
 
+[tool.ruff.lint.isort]
+known-first-party = ["gateway", "model_registry", "extract_rules", "checks", "run_eval"]
+
 [tool.pytest.ini_options]
-testpaths = ["tests/unit"]
+testpaths = ["tests/unit", "services/gateway/tests"]
+pythonpath = ["services/gateway/src", "scripts", "eval"]
 markers = ["smoke: nécessite un llm-server démarré (make run-llm)"]

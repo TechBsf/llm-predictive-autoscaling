@@ -33,6 +33,17 @@ spec:
         # llama.cpp n'expose pas d'histogramme, donc pas de p95 possible sans la gateway.
         - record: llm:request_duration_seconds:p95_5m
           expr: histogram_quantile(0.95, sum by (le) (rate(llm_request_duration_seconds_bucket[5m])))
+        # Métriques LLM de la gateway (étape d).
+        - record: llm:time_to_first_token_seconds:p95_5m
+          expr: histogram_quantile(0.95, sum by (le) (rate(llm_time_to_first_token_seconds_bucket[5m])))
+        - record: llm:generation_tokens_per_second:p50_5m
+          expr: histogram_quantile(0.50, sum by (le) (rate(llm_generation_tokens_per_second_bucket[5m])))
+        - record: llm:output_tokens:p50_5m
+          expr: histogram_quantile(0.50, sum by (le) (rate(llm_output_tokens_bucket[5m])))
+        - record: llm:gateway_inflight:sum
+          expr: sum(llm_gateway_inflight_requests{namespace="llm"})
+        - record: llm:requests:rate1m
+          expr: sum by (status, prompt_version) (rate(llm_requests_total{namespace="llm"}[1m]))
 
     - name: llm-serving.alerts
       rules:

@@ -1,0 +1,6 @@
+# Contexte de build de la gateway (racine du dépôt) : uniquement le nécessaire.
+*
+!services/gateway/
+!prompts/
+**/__pycache__
+**/tests

@@ -22,11 +22,12 @@ jobs:
       - run: make test PY=python
       - run: make test-alerts PY=python
 
-  smoke-llm:
-    # Construit l'image avec le petit modèle (0.5B) et vérifie qu'elle répond.
+  smoke-and-eval:
+    # Construit les images (modèle 0.5B + gateway), vérifie que le LLM répond,
+    # puis passe la porte de qualité de l'évaluation à travers la gateway.
     needs: lint-test
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -35,9 +36,18 @@ jobs:
           cache: pip
       - run: pip install -r requirements-dev.txt
       - run: make build-llm PY=python
+      - run: make build-gateway PY=python
       - run: make run-llm PY=python
       - run: make smoke PY=python
-      - if: failure()
-        run: docker logs llm-server || true
+      - run: make stop-llm PY=python
+      - run: make run-stack PY=python PROMPT_VERSION=v1
+      - run: make eval PY=python
       - if: always()
-        run: make stop-llm PY=python
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-results
+          path: eval/results/raw/
+      - if: failure()
+        run: docker logs llm-server || true; docker logs gateway || true
+      - if: always()
+        run: make stop-stack PY=python

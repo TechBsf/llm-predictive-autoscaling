@@ -22,6 +22,13 @@ NS ?= llm
 REGISTRY ?= localhost:5001
 OVERLAY ?= k8s/overlays/local
 
+# Gateway et évaluation
+GATEWAY_VERSION ?= $(shell cat services/gateway/VERSION)
+GATEWAY_IMAGE ?= gateway:$(GATEWAY_VERSION)
+PROMPT_VERSION ?= v1
+GATEWAY_PORT ?= 8000
+EVAL_THRESHOLDS ?= eval/thresholds.yaml
+
 # Monitoring (kube-prometheus-stack, version épinglée)
 HELM ?= helm
 KPS_VERSION ?= 94.5.0
@@ -30,7 +37,8 @@ PROM_IMAGE ?= quay.io/prometheus/prometheus:v3.16.0
 
 .PHONY: help venv lint fmt test build-llm run-llm wait-llm smoke logs-llm stop-llm \
 	cluster-up cluster-down push-llm deploy k8s-status k8s-smoke rollout-history rollback \
-	monitoring-up monitoring-down test-alerts grafana grafana-password prometheus-ui alerts
+	monitoring-up monitoring-down test-alerts grafana grafana-password prometheus-ui alerts \
+	build-gateway push-gateway run-stack stop-stack eval k8s-eval
 
 help: ## Affiche cette aide
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -78,6 +86,35 @@ logs-llm: ## Logs du serveur LLM
 stop-llm: ## Arrête et supprime le conteneur
 	-docker rm -f $(LLM_CONTAINER)
 
+# --- Gateway et évaluation -----------------------------------------------------
+
+build-gateway: ## Construit l'image de la gateway (tag = services/gateway/VERSION)
+	docker build -f services/gateway/Dockerfile -t $(GATEWAY_IMAGE) .
+
+run-stack: ## LLM + gateway en Docker sur un réseau dédié (PROMPT_VERSION=v1|v2)
+	-docker rm -f $(LLM_CONTAINER) gateway >/dev/null 2>&1
+	docker network create llmnet >/dev/null 2>&1 || true
+	docker run -d --name $(LLM_CONTAINER) --network llmnet --cpus $(LLM_CPUS) --memory 768m \
+		-e LLAMA_ARG_THREADS=$(LLM_CPUS) $(LLM_IMAGE)
+	docker run -d --name gateway --network llmnet -p $(GATEWAY_PORT):8000 \
+		-e LLM_BACKEND_URL=http://$(LLM_CONTAINER):8080 -e PROMPT_VERSION=$(PROMPT_VERSION) \
+		$(GATEWAY_IMAGE)
+	@for i in $$(seq 1 90); do curl -fs localhost:$(GATEWAY_PORT)/readyz >/dev/null && \
+		{ echo "stack prête (prompt $(PROMPT_VERSION))"; exit 0; }; sleep 2; done; \
+		echo "stack pas prête" >&2; exit 1
+
+stop-stack: ## Arrête LLM + gateway Docker
+	-docker rm -f $(LLM_CONTAINER) gateway
+	-docker network rm llmnet
+
+eval: ## Évalue la gateway locale (porte de qualité : $(EVAL_THRESHOLDS))
+	$(PY) eval/run_eval.py --url http://localhost:$(GATEWAY_PORT) --thresholds $(EVAL_THRESHOLDS)
+
+k8s-eval: ## Évalue la gateway du cluster (port-forward)
+	$(KUBECTL) -n $(NS) port-forward svc/gateway $(GATEWAY_PORT):8000 >/dev/null & PF=$$!; \
+	trap "kill $$PF" EXIT; sleep 3; \
+	$(PY) eval/run_eval.py --url http://localhost:$(GATEWAY_PORT) --thresholds $(EVAL_THRESHOLDS)
+
 # --- Kubernetes local ----------------------------------------------------------
 
 cluster-up: ## Crée le cluster kind + le registre local
@@ -90,12 +127,17 @@ push-llm: ## Pousse l'image llm-server:<MODEL> dans le registre local
 	docker tag $(LLM_IMAGE) $(REGISTRY)/llm-server:$(MODEL)
 	docker push -q $(REGISTRY)/llm-server:$(MODEL)
 
+push-gateway: ## Pousse l'image de la gateway dans le registre local
+	docker tag $(GATEWAY_IMAGE) $(REGISTRY)/$(GATEWAY_IMAGE)
+	docker push -q $(REGISTRY)/$(GATEWAY_IMAGE)
+
 deploy: ## Applique l'overlay et attend la fin du rollout
 	$(KUBECTL) apply -k $(OVERLAY)
 	$(KUBECTL) -n $(NS) annotate deploy/llm-server --overwrite \
 		kubernetes.io/change-cause="image=$$($(KUBECTL) -n $(NS) get deploy/llm-server \
 		-o jsonpath='{.spec.template.spec.containers[0].image}') git=$$(git rev-parse --short HEAD 2>/dev/null || echo none)"
 	$(KUBECTL) -n $(NS) rollout status deploy/llm-server --timeout=300s
+	$(KUBECTL) -n $(NS) rollout status deploy/gateway --timeout=200s
 
 k8s-status: ## Pods, nœuds et image servie
 	$(KUBECTL) -n $(NS) get deploy,pods,svc,pdb -o wide

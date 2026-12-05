@@ -23,3 +23,13 @@ kind (1 control-plane + 2 workers étiquetés `workload=llm`) avec registre loca
 - Les nœuds kind partagent les cœurs physiques de la machine : chaque nœud annonce tous les
   CPU de la VM Docker. Le scheduler croit donc disposer de plus de CPU qu'il n'y en a ;
   le nombre maximal de réplicas sera plafonné en conséquence (limite à documenter).
+
+## Révision (étape d, 2026-12-05) : un seul worker
+Sur la machine de développement (8 Go), Windows et les applications ouvertes occupaient
+déjà 6 à 7 Go. Avec 5 Go alloués à WSL2, Windows paginait la VM sur disque : une requête de
+25 tokens a pris 760 s. Le cluster passe à **1 control-plane + 1 worker** (~400 Mo de moins)
+et `autoMemoryReclaim=gradual` rend à Windows la mémoire libérée par WSL.
+
+Conséquence : on ne peut plus montrer en local la différence de démarrage entre un nœud qui a
+déjà l'image (~13 s) et un nœud qui doit la tirer (~62 s). Ces deux mesures, faites avec deux
+workers, restent valables ; la comparaison sera refaite sur GKE.
