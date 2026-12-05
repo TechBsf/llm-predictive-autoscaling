@@ -1,0 +1,64 @@
+{
+  "version": "load-h90-v1",
+  "model_type": "xgboost",
+  "features": [
+    "load_now",
+    "lag_15s",
+    "lag_30s",
+    "lag_60s",
+    "lag_120s",
+    "lag_240s",
+    "delta_60s",
+    "delta_120s",
+    "mean_300s",
+    "max_300s",
+    "phase_sin",
+    "phase_cos"
+  ],
+  "target": "charge moyenne sur 1 min (requêtes en cours) à t + horizon",
+  "horizon_s": 90,
+  "period_s": 900.0,
+  "step_s": 15,
+  "slots_per_replica": 2,
+  "data": [
+    {
+      "file": "train-1.csv",
+      "sha256": "b74bdfeb35551cd02febcda261ece7090428e43567cbafd6808563fd7bfe36e8"
+    }
+  ],
+  "n_examples": {
+    "train": 162,
+    "validation": 54
+  },
+  "split": "chronologique, validation = derniers 25 %",
+  "validation_metrics": {
+    "persistence": {
+      "mae": 1.3888888888888888,
+      "rmse": 1.5782080790379769,
+      "under_provision_rate": 0.2777777777777778,
+      "over_provision_replicas": 0.3148148148148148
+    },
+    "linear": {
+      "mae": 0.6037030776096824,
+      "rmse": 0.8259245445076677,
+      "under_provision_rate": 0.09259259259259259,
+      "over_provision_replicas": 0.18518518518518517
+    },
+    "xgboost": {
+      "mae": 0.4421889737800316,
+      "rmse": 0.588417672425108,
+      "under_provision_rate": 0.12962962962962962,
+      "over_provision_replicas": 0.2222222222222222
+    }
+  },
+  "gate": {
+    "candidate": "xgboost",
+    "xgboost_gain_vs_linear": 0.2675,
+    "gain_vs_persistence": 0.6816,
+    "minimum_gain_vs_persistence": 0.1,
+    "approved": true
+  },
+  "refit_on_all_data": true,
+  "trained_at": "2026-12-05T13:15:05+00:00",
+  "seed": 42
+}

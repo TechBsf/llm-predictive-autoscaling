@@ -1,0 +1,6 @@
+# Service de prévision (image predictor). xgboost-cpu : seulement si le modèle promu est XGBoost,
+# mais gardé dans l'image pour qu'un changement de modèle ne change pas l'image.
+httpx==0.29.0
+prometheus-client==0.26.0
+numpy==2.5.5
+xgboost-cpu==3.4.1

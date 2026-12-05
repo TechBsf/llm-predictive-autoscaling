@@ -1,6 +1,9 @@
-# Contexte de build de la gateway (racine du dépôt) : uniquement le nécessaire.
+# Contexte de build des images Python (racine du dépôt) : uniquement le nécessaire.
 *
 !services/gateway/
 !prompts/
+!predictor/requirements.txt
+!predictor/src/
+!predictor/models/
 **/__pycache__
 **/tests
