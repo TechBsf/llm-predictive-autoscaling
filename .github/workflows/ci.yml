@@ -21,6 +21,14 @@ jobs:
       - run: make lint PY=python
       - run: make test PY=python
       - run: make test-alerts PY=python
+      - run: make check-manifests
+
+  predictor-image:
+    needs: lint-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make build-predictor
 
   smoke-and-eval:
     # Construit les images (modèle 0.5B + gateway), vérifie que le LLM répond,

@@ -192,6 +192,11 @@ test-alerts: ## Tests unitaires des alertes (promtool, via Docker)
 	docker run --rm -v "$(CURDIR)/monitoring/prometheus/tests:/tests" --entrypoint promtool \
 		$(PROM_IMAGE) test rules /tests/llm-rules.test.yaml
 
+check-manifests: ## Vérifie que les manifestes Kustomize se construisent (sans cluster)
+	@for d in k8s/overlays/local k8s/overlays/local-coldstart monitoring; do \
+		$(KUBECTL) kustomize $$d > /dev/null && echo "ok $$d" || exit 1; \
+	done
+
 grafana-password: ## Affiche le mot de passe admin Grafana (généré par le chart)
 	@$(KUBECTL) -n $(MON_NS) get secret kps-grafana -o jsonpath='{.data.admin-password}' | base64 -d; echo
 
