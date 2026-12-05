@@ -367,7 +367,7 @@
       "id": 8,
       "type": "timeseries",
       "title": "CPU utilisé / limite",
-      "description": "1 = tous les cœurs alloués sont utilisés. Le CPU est la ressource limitante (ADR 0005).",
+      "description": "1 = tous les cœurs alloués sont utilisés. Le CPU est la ressource limitante (docs/decisions/01-service-llm.md).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"

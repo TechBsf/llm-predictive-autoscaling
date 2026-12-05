@@ -30,15 +30,15 @@ passage sur GKE avec GPU (voir Pistes).
 - Mémoire allouée à WSL2 : **au moins 5 Go** à partir de l'étape c, via
   `%UserProfile%\.wslconfig`. Avec les 4 Go par défaut (machine de 8 Go), kind, le LLM et la
   stack de monitoring ne tiennent pas : l'OOM killer tue kube-apiserver sous charge
-  (voir [ADR 0006](docs/decisions/0006-monitoring.md)).
+  (voir [02-monitoring-evaluation](docs/decisions/02-monitoring-evaluation.md)).
 - **Mesures de charge et d'autoscaling : GitHub Codespaces** (4 cœurs, 16 Go, `.devcontainer/`).
   Sur la machine de 8 Go, kind + monitoring + KEDA + une charge ne tiennent pas : Windows
   pagine la VM WSL et l'API Kubernetes ne répond plus (voir
-  [ADR 0008](docs/decisions/0008-autoscaling-reactif.md)). Arrêter le codespace après chaque
+  [03-autoscaling](docs/decisions/03-autoscaling.md)). Arrêter le codespace après chaque
   session : `gh codespace stop`.
 - Sur une machine de 8 Go, **fermer les applications lourdes (IDE, etc.) pendant les tests
   de charge** : si Windows manque de RAM, il pagine la VM WSL sur disque et les latences
-  mesurées deviennent fausses (voir [ADR 0004](docs/decisions/0004-kind-registre-local.md)).
+  mesurées deviennent fausses (voir [01-service-llm](docs/decisions/01-service-llm.md)).
 
 ## Démarrage rapide (étape a)
 
@@ -94,7 +94,7 @@ Procédures : [`docs/runbooks.md`](docs/runbooks.md).
 
 La gateway (FastAPI, compatible OpenAI) injecte le prompt versionné et mesure ce que
 l'utilisateur vit : temps avant le premier token, durée, tokens/s, longueur des réponses,
-requêtes en cours ([ADR 0007](docs/decisions/0007-gateway-et-evaluation.md)).
+requêtes en cours ([02-monitoring-evaluation](docs/decisions/02-monitoring-evaluation.md)).
 
 ```bash
 make build-gateway
@@ -107,7 +107,7 @@ make push-gateway && make deploy && make k8s-eval   # même chose dans le cluste
 Changer de prompt : créer `prompts/vN/system.yaml`, modifier `PROMPT_VERSION` dans
 [`k8s/base/gateway-deployment.yaml`](k8s/base/gateway-deployment.yaml), puis `make deploy`.
 La porte de qualité vérifie le total **et chaque catégorie** : un total identique peut cacher
-une régression (constaté entre les prompts v1 et v2, voir l'ADR).
+une régression (constaté entre les prompts v1 et v2, voir [02-monitoring-evaluation](docs/decisions/02-monitoring-evaluation.md)).
 
 Historique des évaluations : [`eval/results/history.csv`](eval/results/) (rempli par `make eval`).
 
@@ -116,7 +116,7 @@ Historique des évaluations : [`eval/results/history.csv`](eval/results/) (rempl
 KEDA crée un HPA standard et l'alimente avec une requête Prometheus : les requêtes en cours à
 la gateway, cible 2 par réplica (= slots de llama.cpp). Montée immédiate, descente après 3 min.
 Le mode prédictif (étape f) utilisera le même mécanisme avec un autre signal
-([ADR 0008](docs/decisions/0008-autoscaling-reactif.md)).
+([03-autoscaling](docs/decisions/03-autoscaling.md)).
 
 ```bash
 make keda-up                    # KEDA (chart 2.21.1)
@@ -135,7 +135,7 @@ Dashboard « LLM serving » : panneau Autoscaling (réplicas nécessaires, dési
 Un petit service (`predictor/`) prévoit la charge dans 90 s à partir de Prometheus et publie
 `llm_predicted_inflight`. Le ScaledObject prédictif scale sur cette prévision au lieu de la
 charge actuelle, l'hybride prend le maximum des deux. Détails et résultats dans
-l'[ADR 0009](docs/decisions/0009-autoscaling-predictif.md).
+[03-autoscaling](docs/decisions/03-autoscaling.md).
 
 ```bash
 make deploy OVERLAY=k8s/overlays/local-coldstart   # démarrage de pod ralenti de 60 s
@@ -150,7 +150,7 @@ bash scripts/run_comparison.sh 2 1800               # réactif, prédictif, hybr
 
 Voir [`models/registry.yaml`](models/registry.yaml) : chaque version pointe vers un commit
 Hugging Face épinglé et une empreinte SHA-256 vérifiée au build. Le tag de l'image est
-l'identifiant de version (voir [ADR 0002](docs/decisions/0002-modele-integre-image.md)).
+l'identifiant de version (voir [01-service-llm](docs/decisions/01-service-llm.md)).
 
 ## Résultats
 
@@ -186,7 +186,7 @@ _À compléter au fil des étapes._
 - Modèles locaux de petite taille (0.5B à 1.5B) : qualité limitée.
 - Charge simulée (générateur maison dans le cluster), aucun trafic réel.
 - Le modèle de prévision suit surtout l'heure du cycle : à charge nulle il prédit encore un
-  pic et garde 3 réplicas (voir ADR 0009).
+  pic et garde 3 réplicas (voir docs/decisions/03-autoscaling.md).
 - En local, les nœuds kind partagent les mêmes cœurs physiques : ajouter des réplicas
   n'ajoute de la capacité que jusqu'à saturation du CPU de la machine (mesuré : 3 réplicas
   donnent ~2 fois le débit d'un seul, pas 3 fois).

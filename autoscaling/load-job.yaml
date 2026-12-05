@@ -2,7 +2,7 @@
 # Pourquoi pas un port-forward depuis le poste : kubectl port-forward fait passer chaque
 # requête par kube-apiserver. Sous charge, sur une petite machine, l'API sature, les
 # contrôleurs (KEDA, kube-state-metrics) perdent l'API et l'expérience est faussée
-# (constaté, voir ADR 0008). Ici le trafic passe par le Service, comme un vrai client.
+# (constaté, voir docs/decisions/03-autoscaling.md). Ici le trafic passe par le Service, comme un vrai client.
 # Réutilise l'image de la gateway (Python + httpx) ; le script vient d'un ConfigMap
 # créé par `make load` à partir de scripts/loadgen.py.
 apiVersion: batch/v1

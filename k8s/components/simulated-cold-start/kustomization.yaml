@@ -3,7 +3,7 @@
 # ne laisse presque rien à gagner à la prévision. Sur un vrai cluster, un nouveau réplica
 # attend souvent un pull d'image (~62 s mesurés à l'étape b sur un nœud sans l'image) ou la
 # création d'un nœud (minutes). Cet initContainer attend COLD_START_S secondes pour
-# reproduire cet ordre de grandeur. C'est une simulation, signalée comme telle dans l'ADR 0009.
+# reproduire cet ordre de grandeur. C'est une simulation, signalée comme telle dans docs/decisions/03-autoscaling.md.
 apiVersion: kustomize.config.k8s.io/v1alpha1
 kind: Component
 patches:

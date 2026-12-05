@@ -2,7 +2,7 @@
 # Version de Kubernetes = image de nœud par défaut de kind v0.33.0 (épinglée par kind).
 #
 # Un seul worker : sur une machine de 8 Go, Windows et les applications prennent déjà
-# 6 à 7 Go ; un second worker (~400 Mo) faisait paginer la VM WSL (ADR 0004).
+# 6 à 7 Go ; un second worker (~400 Mo) faisait paginer la VM WSL (docs/decisions/01-service-llm.md).
 # Ajouter un worker identique ci-dessous si la machine a plus de mémoire.
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4

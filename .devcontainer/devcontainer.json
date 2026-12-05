@@ -1,7 +1,7 @@
 // Environnement de mesure : GitHub Codespaces (4 cœurs, 16 Go).
 // Pourquoi : sur la machine de développement (8 Go), Windows pagine la VM WSL dès que
 // kind + monitoring + KEDA + une charge tournent ensemble ; les mesures sont alors fausses
-// (voir docs/decisions/0008). Le même kind tourne ici, dans Docker-in-Docker.
+// (voir docs/decisions/03-autoscaling.md). Le même kind tourne ici, dans Docker-in-Docker.
 // Penser à arrêter le codespace après chaque session : `gh codespace stop`.
 {
   "name": "llm-predictive-autoscaling",
