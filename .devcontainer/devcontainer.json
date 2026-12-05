@@ -9,6 +9,8 @@
   "hostRequirements": { "cpus": 4, "memory": "16gb", "storage": "32gb" },
   "features": {
     "ghcr.io/devcontainers/features/docker-in-docker:2": {},
+    // Pour piloter le codespace depuis un terminal : gh codespace ssh
+    "ghcr.io/devcontainers/features/sshd:1": {},
     "ghcr.io/devcontainers/features/kubectl-helm-minikube:1": {
       "version": "1.37.0",
       "helm": "4.3.2",
