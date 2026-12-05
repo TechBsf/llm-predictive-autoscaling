@@ -20,7 +20,7 @@ ignore = ["S101"]  # assert est normal dans les tests
 known-first-party = [
   "compare_runs",
   "gateway", "model_registry", "extract_rules", "checks", "run_eval",
-  "predictor", "loadgen", "train", "collect",
+  "predictor", "loadgen", "train", "collect", "oncall",
 ]
 
 [tool.pytest.ini_options]

@@ -208,6 +208,12 @@ alerts: ## Liste les alertes LLM (pending / firing)
 	[print(a['state'].ljust(8), a['labels']['alertname']) for a in json.load(sys.stdin)['data']['alerts'] \
 	 if a['labels']['alertname'].startswith('LLM')] or print('aucune alerte LLM')"
 
+oncall: ## Assistant d'astreinte : alertes en cours + runbook + piste du LLM (ALERT=nom pour tester)
+	@$(KUBECTL) -n $(MON_NS) port-forward svc/kps-prometheus 9090:9090 >/dev/null & PF1=$$!; \
+	$(KUBECTL) -n $(NS) port-forward svc/gateway $(GATEWAY_PORT):8000 >/dev/null & PF2=$$!; \
+	trap "kill $$PF1 $$PF2" EXIT; sleep 3; \
+	$(PY) scripts/oncall.py --llm http://localhost:$(GATEWAY_PORT) $(if $(ALERT),--alert $(ALERT))
+
 # --- Autoscaling -----------------------------------------------------------------
 
 keda-up: ## Installe KEDA (crée et alimente le HPA de llm-server)
