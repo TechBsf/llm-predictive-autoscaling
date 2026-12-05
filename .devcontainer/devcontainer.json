@@ -1,0 +1,25 @@
+// Environnement de mesure : GitHub Codespaces (4 cœurs, 16 Go).
+// Pourquoi : sur la machine de développement (8 Go), Windows pagine la VM WSL dès que
+// kind + monitoring + KEDA + une charge tournent ensemble ; les mesures sont alors fausses
+// (voir docs/decisions/0008). Le même kind tourne ici, dans Docker-in-Docker.
+// Penser à arrêter le codespace après chaque session : `gh codespace stop`.
+{
+  "name": "llm-predictive-autoscaling",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12-bookworm",
+  "hostRequirements": { "cpus": 4, "memory": "16gb", "storage": "32gb" },
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {},
+    "ghcr.io/devcontainers/features/kubectl-helm-minikube:1": {
+      "version": "1.37.0",
+      "helm": "4.3.2",
+      "minikube": "none"
+    }
+  },
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
+  "forwardPorts": [3000, 8000, 9090],
+  "portsAttributes": {
+    "3000": { "label": "Grafana" },
+    "8000": { "label": "Gateway LLM" },
+    "9090": { "label": "Prometheus" }
+  }
+}

@@ -90,3 +90,36 @@ tests:
               summary: Aucun réplica du LLM disponible
               description: Le Deployment llm-server n'a aucun réplica prêt depuis plus d'une minute.
               runbook: docs/runbooks.md#llmserverunavailable
+
+  # 5. HPA au plafond (2/2) avec une file d'attente pendant 5 min -> alerte.
+  - interval: 15s
+    input_series:
+      - series: 'kube_horizontalpodautoscaler_status_desired_replicas{namespace="llm", horizontalpodautoscaler="keda-hpa-llm-server"}'
+        values: "2x40"
+      - series: 'kube_horizontalpodautoscaler_spec_max_replicas{namespace="llm", horizontalpodautoscaler="keda-hpa-llm-server"}'
+        values: "2x40"
+      - series: 'llamacpp:requests_deferred{namespace="llm", pod="a"}'
+        values: "0 0 0 0 3x36"
+      - series: 'llm_gateway_inflight_requests{namespace="llm", pod="g"}'
+        values: "5x40"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: LLMAutoscalerAtMax
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: LLMAutoscalerAtMax
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              team: llm
+            exp_annotations:
+              summary: Autoscaler du LLM au maximum avec une file d'attente
+              description: Le HPA demande le nombre maximal de réplicas et des requêtes attendent encore depuis 5 minutes.
+              runbook: docs/runbooks.md#llmautoscaleratmax
+    promql_expr_test:
+      # 5 requêtes en cours, 2 slots par réplica -> ceil(2,5) = 3 réplicas nécessaires.
+      - expr: llm:replicas_needed:reactive
+        eval_time: 1m
+        exp_samples:
+          - labels: "llm:replicas_needed:reactive"
+            value: 3

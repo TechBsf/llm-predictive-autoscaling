@@ -11,4 +11,4 @@ images:
   # Gateway : tag = services/gateway/VERSION
   - name: gateway
     newName: localhost:5001/gateway
-    newTag: 0.1.0
+    newTag: 0.2.0

@@ -725,6 +725,81 @@
           "legendFormat": "en cours (gateway)"
         }
       ]
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Autoscaling : réplicas nécessaires, désirés (HPA) et prêts",
+      "description": "Nécessaires = ceil(requêtes en cours / 2 slots). Désirés = décision du HPA créé par KEDA (avec ses fenêtres de stabilisation). Prêts = réplicas qui reçoivent du trafic. L'écart désirés -> prêts est le temps de démarrage d'un pod : c'est ce que le mode prédictif (étape f) doit masquer.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 44,
+        "w": 24,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "expr": "llm:replicas_needed:reactive",
+          "legendFormat": "nécessaires (charge)",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "expr": "llm:hpa_desired_replicas",
+          "legendFormat": "désirés (HPA)",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "expr": "llm:replicas_available",
+          "legendFormat": "prêts",
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        },
+        {
+          "expr": "llm:hpa_max_replicas",
+          "legendFormat": "plafond",
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          }
+        }
+      ]
     }
   ],
   "templating": {

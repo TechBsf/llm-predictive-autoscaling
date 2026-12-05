@@ -47,8 +47,13 @@ def create_app(
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         timeout = httpx.Timeout(settings.request_timeout_s, connect=5.0)
+        # Pas de keep-alive vers le backend : le Service Kubernetes répartit les CONNEXIONS,
+        # pas les requêtes. Des connexions réutilisées resteraient collées aux anciens pods
+        # et un réplica ajouté par l'autoscaler ne recevrait presque rien. Une connexion TCP
+        # par requête coûte ~1 ms, une réponse LLM plusieurs secondes.
+        limits = httpx.Limits(max_keepalive_connections=0)
         async with httpx.AsyncClient(
-            base_url=settings.backend_url, timeout=timeout, transport=transport
+            base_url=settings.backend_url, timeout=timeout, transport=transport, limits=limits
         ) as client:
             app.state.client = client
             yield

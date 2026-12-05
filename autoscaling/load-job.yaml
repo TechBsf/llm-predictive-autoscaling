@@ -1,0 +1,55 @@
+# Générateur de charge DANS le cluster (make load-steps).
+# Pourquoi pas un port-forward depuis le poste : kubectl port-forward fait passer chaque
+# requête par kube-apiserver. Sous charge, sur une petite machine, l'API sature, les
+# contrôleurs (KEDA, kube-state-metrics) perdent l'API et l'expérience est faussée
+# (constaté, voir ADR 0008). Ici le trafic passe par le Service, comme un vrai client.
+# Réutilise l'image de la gateway (Python + httpx) ; le script vient d'un ConfigMap
+# créé par `make load-steps` à partir de scripts/load_steps.py.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: load-steps
+  namespace: llm
+  labels:
+    app.kubernetes.io/name: load-steps
+    app.kubernetes.io/part-of: llm-predictive-autoscaling
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: load-steps
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: load
+          image: localhost:5001/gateway:0.2.0
+          command: ["python", "/scripts/load_steps.py"]
+          args:
+            - --url=http://gateway:8000
+            - --steps=$(LOAD_STEPS)
+            - --output=/tmp/steps.csv
+            - --print-csv
+          env:
+            - name: LOAD_STEPS
+              value: "1:60,6:300,0:300"
+          resources:
+            requests: { cpu: 100m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 128Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: scripts, mountPath: /scripts, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: scripts
+          configMap: { name: load-steps-script }
+        - name: tmp
+          emptyDir: {}

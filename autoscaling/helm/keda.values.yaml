@@ -1,0 +1,18 @@
+# KEDA (chart kedacore/keda, version épinglée dans le Makefile : KEDA_VERSION).
+# KEDA ne remplace pas le HPA : il crée un HPA standard et lui fournit une métrique externe
+# calculée à partir d'une requête Prometheus. Réactif, prédictif et hybride partagent donc
+# le même mécanisme de scaling ; seul le signal change (voir docs/decisions/0008).
+
+# Webhooks d'admission désactivés : ils ne font que valider les ScaledObject à la création.
+# Gain : un pod de moins sur une machine de 8 Go. Sur GKE, on peut les réactiver.
+webhooks:
+  enabled: false
+
+# Ressources réduites (défauts du chart : limite 1 CPU / 1000Mi par pod).
+resources:
+  operator:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 500m, memory: 256Mi }
+  metricServer:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { cpu: 500m, memory: 256Mi }

@@ -35,10 +35,16 @@ KPS_VERSION ?= 94.5.0
 MON_NS ?= monitoring
 PROM_IMAGE ?= quay.io/prometheus/prometheus:v3.16.0
 
+# Autoscaling (KEDA, version épinglée). MODE = reactive | predictive | hybrid (étape f).
+KEDA_VERSION ?= 2.21.1
+MODE ?= reactive
+LOAD_STEPS ?= 1:60,6:300,0:300
+
 .PHONY: help venv lint fmt test build-llm run-llm wait-llm smoke logs-llm stop-llm \
 	cluster-up cluster-down push-llm deploy k8s-status k8s-smoke rollout-history rollback \
 	monitoring-up monitoring-down test-alerts grafana grafana-password prometheus-ui alerts \
-	build-gateway push-gateway run-stack stop-stack eval k8s-eval
+	build-gateway push-gateway run-stack stop-stack eval k8s-eval \
+	keda-up keda-down autoscaling autoscaling-off hpa-status load-steps
 
 help: ## Affiche cette aide
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  %-12s %s\n", $$1, $$2}'
@@ -190,3 +196,38 @@ alerts: ## Liste les alertes LLM (pending / firing)
 	curl -s localhost:9090/api/v1/alerts | $(PY) -c "import json,sys; \
 	[print(a['state'].ljust(8), a['labels']['alertname']) for a in json.load(sys.stdin)['data']['alerts'] \
 	 if a['labels']['alertname'].startswith('LLM')] or print('aucune alerte LLM')"
+
+# --- Autoscaling -----------------------------------------------------------------
+
+keda-up: ## Installe KEDA (crée et alimente le HPA de llm-server)
+	$(HELM) repo add kedacore https://kedacore.github.io/charts --force-update >/dev/null
+	$(HELM) upgrade --install keda kedacore/keda --version $(KEDA_VERSION) \
+		-n keda --create-namespace -f autoscaling/helm/keda.values.yaml --wait --timeout 10m
+
+keda-down: ## Désinstalle KEDA (supprimer d'abord le ScaledObject : make autoscaling-off)
+	-$(HELM) uninstall keda -n keda
+
+autoscaling: ## Active un mode d'autoscaling (MODE=reactive par défaut)
+	$(KUBECTL) apply -f autoscaling/$(MODE)/scaledobject.yaml
+	$(KUBECTL) -n $(NS) wait scaledobject/llm-server --for=condition=Ready --timeout=120s
+
+autoscaling-off: ## Désactive l'autoscaling (le nombre de réplicas reste figé à sa valeur)
+	-$(KUBECTL) -n $(NS) delete scaledobject llm-server --ignore-not-found
+
+hpa-status: ## Signal, réplicas désirés / actuels et pods llm-server
+	@$(KUBECTL) -n $(NS) get scaledobject llm-server
+	@$(KUBECTL) -n $(NS) get hpa keda-hpa-llm-server
+	@$(KUBECTL) -n $(NS) get pods -l app.kubernetes.io/name=llm-server
+
+load-steps: ## Charge par paliers DANS le cluster (Job ; LOAD_STEPS=u:s,...)
+	$(KUBECTL) -n $(NS) delete job load-steps --ignore-not-found
+	$(KUBECTL) -n $(NS) create configmap load-steps-script --from-file=scripts/load_steps.py \
+		--dry-run=client -o yaml | $(KUBECTL) apply -f -
+	sed 's#value: "1:60,6:300,0:300"#value: "$(LOAD_STEPS)"#' autoscaling/load-job.yaml \
+		| $(KUBECTL) apply -f -
+	@echo "Suivi : make hpa-status ; logs : kubectl -n $(NS) logs -f job/load-steps"
+	$(KUBECTL) -n $(NS) wait job/load-steps --for=condition=complete --timeout=60m
+	@mkdir -p loadtest/results/raw
+	$(KUBECTL) -n $(NS) logs job/load-steps | sed -n '/^--- CSV ---$$/,$$p' | tail -n +2 \
+		> loadtest/results/raw/steps-$$(date -u +%Y%m%dT%H%M%SZ).csv
+	$(KUBECTL) -n $(NS) logs job/load-steps | sed '/^--- CSV ---$$/,$$d'

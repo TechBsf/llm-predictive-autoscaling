@@ -6,8 +6,9 @@ metadata:
     app.kubernetes.io/name: llm-server
     app.kubernetes.io/component: inference
 spec:
-  # Le nombre de réplicas sera piloté par l'autoscaler (étapes e et f).
-  replicas: 1
+  # Pas de champ `replicas` : l'autoscaler (KEDA -> HPA, étapes e et f) en est le seul
+  # propriétaire. S'il était ici, chaque `kubectl apply` remettrait le nombre de réplicas
+  # à cette valeur et combattrait le HPA. À la création, Kubernetes prend 1 par défaut.
   revisionHistoryLimit: 5          # révisions gardées pour `kubectl rollout undo`
   strategy:
     type: RollingUpdate

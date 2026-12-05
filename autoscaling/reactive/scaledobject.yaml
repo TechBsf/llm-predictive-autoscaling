@@ -1,0 +1,54 @@
+# Autoscaling RÉACTIF de llm-server (référence de comparaison pour l'étape f).
+# Signal : requêtes en cours à la gateway (en génération + en file d'attente).
+# Les modes reactive / predictive / hybrid utilisent tous un ScaledObject nommé
+# `llm-server` : changer de mode = appliquer un autre fichier (make autoscaling MODE=...).
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: llm-server
+  namespace: llm
+  labels:
+    app.kubernetes.io/part-of: llm-predictive-autoscaling
+    autoscaling.llmops/mode: reactive
+spec:
+  scaleTargetRef:
+    name: llm-server
+  minReplicaCount: 1
+  # Plafond LOCAL : le worker kind a 6 CPU ; llm-server réserve 2 CPU (QoS Guaranteed) et
+  # le reste du cluster ~0,6 CPU. Un 3e réplica resterait Pending. Sur GKE, ce plafond
+  # sera relevé (le cluster autoscaler ajoute des nœuds).
+  maxReplicaCount: 2
+  pollingInterval: 15        # = intervalle de scrape Prometheus : interroger plus vite n'apporte rien
+  # Si Prometheus ne répond plus 3 fois de suite, on se replie sur 2 réplicas
+  # (mieux vaut payer un réplica de trop que saturer à l'aveugle).
+  fallback:
+    failureThreshold: 3
+    replicas: 2
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          # Monter tout de suite : un pod LLM met des dizaines de secondes à être prêt.
+          stabilizationWindowSeconds: 0
+          policies:
+            - type: Pods
+              value: 1
+              periodSeconds: 15
+        scaleDown:
+          # Descendre lentement : éviter le yo-yo, chaque remontée recoûte un démarrage.
+          stabilizationWindowSeconds: 180
+          policies:
+            - type: Pods
+              value: 1
+              periodSeconds: 60
+  triggers:
+    - type: prometheus
+      name: inflight
+      metricType: AverageValue
+      metadata:
+        serverAddress: http://kps-prometheus.monitoring.svc:9090
+        # Charge totale ; le HPA calcule ceil(charge / cible) réplicas.
+        query: sum(llm_gateway_inflight_requests{namespace="llm"})
+        # 2 = slots par réplica (LLAMA_ARG_N_PARALLEL) : au-delà, les requêtes attendent.
+        threshold: "2"
+        ignoreNullValues: "false"   # métrique absente = erreur (donc fallback), pas zéro

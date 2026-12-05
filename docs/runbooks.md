@@ -37,3 +37,16 @@ ou en démarrage (pull de l'image : environ 60 s sur un nœud sans l'image).
 3. `kubectl -n llm describe pod <pod>` : OOMKilled (limite 768 Mio) ? sonde en échec ?
 
 **Actions :** si un déploiement récent est en cause, `make rollback` (puis `git revert`).
+
+## LLMAutoscalerAtMax
+
+**Signification :** le HPA (créé par KEDA) demande déjà le nombre maximal de réplicas et des
+requêtes attendent encore depuis 5 min. L'autoscaling ne peut plus absorber la charge.
+
+**Vérifier :**
+1. `kubectl -n llm get hpa,scaledobject` : réplicas désirés = maximum ?
+2. `make k8s-status` : des pods `Pending` ? (le plafond local vient du CPU du worker kind)
+3. Le pic est-il durable ou ponctuel (dashboard « LLM serving », panneau Autoscaling) ?
+
+**Actions :** relever `maxReplicaCount` s'il reste de la capacité sur les nœuds ; sinon ajouter
+des nœuds (GKE : cluster autoscaler), limiter le débit à l'entrée ou servir un modèle plus léger.
