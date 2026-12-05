@@ -12,3 +12,18 @@ images:
   - name: gateway
     newName: localhost:5001/gateway
     newTag: 0.2.0
+# Réplicas de 1 CPU en local (base : 2 CPU). Sur une machine de 4 cœurs (Codespaces), un
+# réplica de 2 CPU ne laisse la place qu'à un seul pod : rien à autoscaler. Avec 1 CPU,
+# jusqu'à 3 réplicas tiennent sur le worker (3 + ~0,5 CPU pour le reste du cluster).
+# LLAMA_ARG_THREADS suit automatiquement limits.cpu (resourceFieldRef). Voir ADR 0008.
+patches:
+  - target:
+      kind: Deployment
+      name: llm-server
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: "1"
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/cpu
+        value: "1"

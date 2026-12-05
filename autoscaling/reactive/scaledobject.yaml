@@ -14,10 +14,10 @@ spec:
   scaleTargetRef:
     name: llm-server
   minReplicaCount: 1
-  # Plafond LOCAL : le worker kind a 6 CPU ; llm-server réserve 2 CPU (QoS Guaranteed) et
-  # le reste du cluster ~0,6 CPU. Un 3e réplica resterait Pending. Sur GKE, ce plafond
-  # sera relevé (le cluster autoscaler ajoute des nœuds).
-  maxReplicaCount: 2
+  # Plafond LOCAL : le worker kind (Codespaces) a 4 CPU ; en local, un réplica réserve 1 CPU
+  # (QoS Guaranteed) et le reste du cluster ~0,5 CPU : un 4e réplica resterait Pending.
+  # Sur GKE, ce plafond sera relevé (le cluster autoscaler ajoute des nœuds).
+  maxReplicaCount: 3
   pollingInterval: 15        # = intervalle de scrape Prometheus : interroger plus vite n'apporte rien
   # Si Prometheus ne répond plus 3 fois de suite, on se replie sur 2 réplicas
   # (mieux vaut payer un réplica de trop que saturer à l'aveugle).
