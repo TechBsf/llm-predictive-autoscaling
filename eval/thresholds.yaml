@@ -6,7 +6,7 @@
 # À recalculer à chaque changement de modèle ou de jeu d'évaluation.
 #
 # Référence v1 : calcul 5/5, consignes 2/3, factuel 7/8, format 2/6, traduction 1/3.
-# Le prompt v2 (même total, 17/25) échoue sur « calcul » (3/5) : la porte le bloque.
+# Le prompt v2 (même total, 17/25) échoue sur calcul (3/5) : la porte le bloque.
 
 min_pass_rate: 0.60      # 15/25
 

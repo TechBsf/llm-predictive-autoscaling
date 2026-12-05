@@ -1,4 +1,4 @@
-"""Variables du modèle. Utilisé à l'entraînement ET dans le service, pour éviter un
+"""Variables du modèle. Utilisé à l'entraînement et dans le service, pour éviter un
 écart entre les deux (même idée que src/schema.py dans le projet 1)."""
 
 from __future__ import annotations

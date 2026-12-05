@@ -5,7 +5,7 @@ def test_day_baseline_follows_knots():
     period = 900
     for phase, users in loadgen.DAY_KNOTS:
         assert loadgen.day_baseline(phase * period, period) == users
-    # Périodique : même heure de la « journée », même charge.
+    # Périodique : même heure de la journée, même charge.
     assert loadgen.day_baseline(100, period) == loadgen.day_baseline(100 + 5 * period, period)
 
 

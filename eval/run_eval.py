@@ -6,7 +6,7 @@ Usage :
 - température 0 et graine fixe : résultats reproductibles pour un même modèle et un même prompt ;
 - résultat détaillé en JSON dans eval/results/raw/ (ignoré par Git) ;
 - une ligne de synthèse ajoutée à eval/results/history.csv (versionné) ;
-- avec --thresholds : code de sortie 1 si le total OU une catégorie passe sous son seuil
+- avec --thresholds : code de sortie 1 si le total ou une catégorie passe sous son seuil
   (porte de qualité en CI).
 """
 
@@ -135,7 +135,7 @@ def save(report: dict, output_dir: Path, history: Path) -> Path:
 
 
 def gate_failures(report: dict, thresholds: dict) -> list[str]:
-    """Porte de qualité : seuil global ET seuil par catégorie.
+    """Porte de qualité : seuil global et seuil par catégorie.
 
     Un score global identique peut cacher une régression dans une catégorie
     (constaté : prompt v2 gagne en format mais perd en calcul)."""

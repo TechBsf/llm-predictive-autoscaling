@@ -1,4 +1,4 @@
-# Autoscaling RÉACTIF de llm-server (référence de comparaison pour l'étape f).
+# Autoscaling réactif de llm-server (référence de comparaison pour l'étape f).
 # Signal : requêtes en cours à la gateway (en génération + en file d'attente).
 # Les modes reactive / predictive / hybrid utilisent tous un ScaledObject nommé
 # `llm-server` : changer de mode = appliquer un autre fichier (make autoscaling MODE=...).
@@ -14,7 +14,7 @@ spec:
   scaleTargetRef:
     name: llm-server
   minReplicaCount: 1
-  # Plafond LOCAL : le worker kind (Codespaces) a 4 CPU ; en local, un réplica réserve 1 CPU
+  # Plafond local : le worker kind (Codespaces) a 4 CPU ; en local, un réplica réserve 1 CPU
   # (QoS Guaranteed) et le reste du cluster ~0,5 CPU : un 4e réplica resterait Pending.
   # Sur GKE, ce plafond sera relevé (le cluster autoscaler ajoute des nœuds).
   maxReplicaCount: 3

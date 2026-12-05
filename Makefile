@@ -47,7 +47,7 @@ PREDICTOR_VERSION ?= $(shell cat predictor/VERSION)
 PREDICTOR_IMAGE ?= predictor:$(PREDICTOR_VERSION)
 HORIZON ?= 90
 PERIOD ?= 900
-# Profil « journée » : 4 cycles de 15 min ; SEED change le bruit et les pics.
+# Profil journée : 4 cycles de 15 min ; SEED change le bruit et les pics.
 DAY_ARGS ?= --profile day --period $(PERIOD) --duration 3600
 
 .PHONY: help venv lint fmt test build-llm run-llm wait-llm smoke logs-llm stop-llm \
@@ -241,7 +241,7 @@ hpa-status: ## Signal, réplicas désirés / actuels et pods llm-server
 	@$(KUBECTL) -n $(NS) get hpa keda-hpa-llm-server
 	@$(KUBECTL) -n $(NS) get pods -l app.kubernetes.io/name=llm-server
 
-load: ## Charge DANS le cluster (Job ; LOAD_ARGS="--profile day ...", RUN=nom)
+load: ## Charge dans le cluster (Job ; LOAD_ARGS="--profile day ...", RUN=nom)
 	$(KUBECTL) -n $(NS) delete job loadgen --ignore-not-found
 	$(KUBECTL) -n $(NS) create configmap loadgen-script --from-file=scripts/loadgen.py \
 		--dry-run=client -o yaml | $(KUBECTL) apply -f -

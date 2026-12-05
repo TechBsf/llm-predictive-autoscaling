@@ -1,6 +1,5 @@
-# Autoscaling PRÉDICTIF de llm-server (étape f).
-# Même ScaledObject que le mode réactif (mêmes bornes, mêmes fenêtres, même repli) : seul le
-# signal change, pour une comparaison équitable. Signal : prévision du predictor.
+# Autoscaling prédictif (étape f) : comme reactive/scaledobject.yaml (mêmes bornes,
+# fenêtres et repli), seul le signal change : la prévision du predictor.
 apiVersion: keda.sh/v1alpha1
 kind: ScaledObject
 metadata:
@@ -13,13 +12,8 @@ spec:
   scaleTargetRef:
     name: llm-server
   minReplicaCount: 1
-  # Plafond LOCAL : le worker kind (Codespaces) a 4 CPU ; en local, un réplica réserve 1 CPU
-  # (QoS Guaranteed) et le reste du cluster ~0,5 CPU : un 4e réplica resterait Pending.
-  # Sur GKE, ce plafond sera relevé (le cluster autoscaler ajoute des nœuds).
   maxReplicaCount: 3
-  pollingInterval: 15        # = intervalle de scrape Prometheus : interroger plus vite n'apporte rien
-  # Si Prometheus ne répond plus 3 fois de suite, on se replie sur 2 réplicas
-  # (mieux vaut payer un réplica de trop que saturer à l'aveugle).
+  pollingInterval: 15
   fallback:
     failureThreshold: 3
     replicas: 2
@@ -27,14 +21,12 @@ spec:
     horizontalPodAutoscalerConfig:
       behavior:
         scaleUp:
-          # Monter tout de suite : un pod LLM met des dizaines de secondes à être prêt.
           stabilizationWindowSeconds: 0
           policies:
             - type: Pods
               value: 1
               periodSeconds: 15
         scaleDown:
-          # Descendre lentement : éviter le yo-yo, chaque remontée recoûte un démarrage.
           stabilizationWindowSeconds: 180
           policies:
             - type: Pods
@@ -46,7 +38,7 @@ spec:
       metricType: AverageValue
       metadata:
         serverAddress: http://kps-prometheus.monitoring.svc:9090
-        # Charge PRÉVUE à t + horizon (90 s) par le predictor ; même cible que le réactif.
+        # Charge prévue à t + horizon (90 s) par le predictor ; même cible que le réactif.
         # Si le predictor tombe, sa série disparaît : erreur, donc repli (2 réplicas).
         query: max(llm_predicted_inflight{namespace="llm"})
         threshold: "2"

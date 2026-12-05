@@ -1,4 +1,4 @@
-# Générateur de charge DANS le cluster (make load-steps).
+# Générateur de charge dans le cluster (make load).
 # Pourquoi pas un port-forward depuis le poste : kubectl port-forward fait passer chaque
 # requête par kube-apiserver. Sous charge, sur une petite machine, l'API sature, les
 # contrôleurs (KEDA, kube-state-metrics) perdent l'API et l'expérience est faussée

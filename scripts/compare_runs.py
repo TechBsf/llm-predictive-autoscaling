@@ -4,7 +4,7 @@
         --prometheus http://localhost:9090 --summary loadtest/results/summary-autoscaling.csv
 
 Mesures, identiques pour chaque mode :
-- latence de bout en bout p50 / p95, et p95 des requêtes lancées pendant une MONTÉE du profil ;
+- latence de bout en bout p50 / p95, et p95 des requêtes lancées pendant une montée du profil ;
 - part des requêtes au-delà du SLO (20 s, seuil de l'alerte LLMLatencyP95High) ;
 - coût : réplicas-secondes (pods existants, prêts ou non : un pod qui démarre se paie) ;
 - temps en sous-capacité : réplicas prêts < réplicas nécessaires (ceil(utilisateurs / 2),
