@@ -76,3 +76,25 @@ Choses à savoir :
   négatif corrigé avant les mesures de référence.
 - Premières valeurs dans Prometheus, sur le trafic des évaluations : p95 2,6 s, TTFT p95
   0,9 s, ~21 tokens/s en p50. Ce sont des ordres de grandeur, pas un test de capacité.
+
+## Assistant d'astreinte (étape g)
+Un script (`scripts/oncall.py`, `make oncall`) plutôt qu'un service branché sur
+Alertmanager : un webhook aurait demandé un service de plus à déployer et à surveiller. Le
+script prend les alertes LLM en cours, la section du runbook et 6 métriques, et demande une
+piste au LLM du projet via la gateway. Pas de clé dans le dépôt : avec une API externe, la clé
+passe par `LLM_API_KEY`. Si le LLM ne répond pas, le contexte s'affiche quand même.
+
+Ce que j'ai constaté en le testant (Codespaces, 2026-12-05) :
+- Alerte forcée sans charge (`ALERT=LLMQueueBacklog`) : réponse en ~15 s, mais le modèle
+  recopie le runbook. Il ne remarque pas que les métriques ne montrent aucune file d'attente.
+- Vraie alerte, 8 utilisateurs : `LLMQueueBacklog` firing, contexte affiché avec 8 requêtes en
+  cours, 4 en attente, p95 de 41,84 s, et seulement 2 réplicas voulus par le HPA alors qu'il
+  en fallait 3. Le modèle a encore recopié le runbook.
+- Ces 2 réplicas cachaient un vrai incident : depuis le redémarrage du codespace, l'API de
+  métriques externes de KEDA était indisponible (`FailedDiscoveryCheck`), le HPA ne recevait
+  plus rien. Je l'ai trouvé en lisant le contexte affiché, pas grâce au LLM.
+
+Conclusion : la partie utile est le contexte rassemblé au même endroit. Un modèle de 0.5B est
+trop petit pour raisonner dessus. Pistes : un modèle plus gros via `--llm`, ou des règles
+simples avant le LLM (par exemple, signaler quand les réplicas voulus sont inférieurs aux
+réplicas nécessaires).

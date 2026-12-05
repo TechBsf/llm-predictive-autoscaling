@@ -16,7 +16,7 @@ réactif classique (HPA), avec un assistant d'astreinte qui explique chaque aler
 | d | Métriques LLM + jeu d'évaluation | fait |
 | e | Autoscaling réactif (KEDA, HPA) | fait |
 | f | Autoscaling prédictif et comparaison | fait |
-| g | Assistant d'astreinte | à faire |
+| g | Assistant d'astreinte | fait |
 | i | CI | à faire |
 | l | README final | à faire |
 
@@ -146,6 +146,23 @@ make build-predictor push-predictor predictor-deploy
 bash scripts/run_comparison.sh 2 1800               # réactif, prédictif, hybride (~2 h 30)
 ```
 
+## Assistant d'astreinte (étape g)
+
+`scripts/oncall.py` prend les alertes LLM en cours dans Prometheus, la section du runbook
+correspondante (`docs/runbooks.md`) et quelques métriques clés, puis demande une piste de
+diagnostic au LLM du projet, via la gateway. Si le LLM ne répond pas, le contexte s'affiche
+quand même. `--llm` accepte n'importe quelle API compatible OpenAI, la clé éventuelle passe
+par la variable `LLM_API_KEY` (jamais dans le dépôt).
+
+```bash
+make oncall                          # alertes en cours
+make oncall ALERT=LLMQueueBacklog    # pour tester sans alerte réelle
+```
+
+Testé sur une vraie alerte (8 utilisateurs pour 6 slots au maximum). Le contexte rassemblé est
+utile, mais le Qwen 0.5B ne fait que recopier le runbook et n'exploite pas les métriques (voir
+[02-monitoring-evaluation](docs/decisions/02-monitoring-evaluation.md)).
+
 ## Versionnage des modèles
 
 Voir [`models/registry.yaml`](models/registry.yaml) : chaque version pointe vers un commit
@@ -191,6 +208,8 @@ _À compléter au fil des étapes._
   n'ajoute de la capacité que jusqu'à saturation du CPU de la machine (mesuré : 3 réplicas
   donnent ~2 fois le débit d'un seul, pas 3 fois).
 - En local, réplicas de 1 CPU et plafond de 3 réplicas (codespace de 4 cœurs).
+- Après un redémarrage du codespace, le réseau entre les nœuds kind ne marchait plus (DNS,
+  puis API de métriques de KEDA). Le plus simple est de recréer le cluster.
 
 ## Pistes
 

@@ -1,7 +1,7 @@
 # Runbooks des alertes
 
 Chaque alerte de `monitoring/prometheus/llm-rules.yaml` pointe ici (annotation `runbook`).
-L'assistant d'astreinte (étape g) recevra aussi ce contexte.
+`make oncall` lit aussi ce fichier pour donner le contexte au LLM.
 
 ## LLMLatencyP95High
 
