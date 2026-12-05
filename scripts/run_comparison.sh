@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compare les modes d'autoscaling sous EXACTEMENT la même charge (étape f).
+# Compare les modes d'autoscaling sous la même charge (étape f).
 #
 #   bash scripts/run_comparison.sh [SEED] [DURATION_S] [MODES...]
 #   bash scripts/run_comparison.sh 2 1800 reactive predictive hybrid

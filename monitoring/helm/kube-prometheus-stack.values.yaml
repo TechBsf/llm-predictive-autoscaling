@@ -54,7 +54,7 @@ alertmanager:
       group_interval: 5m
       repeat_interval: 4h
       routes:
-        # Alerte de test « toujours active » de la stack : ignorée.
+        # Alerte de test toujours active de la stack : ignorée.
         - receiver: "null"
           matchers: ['alertname = "Watchdog"']
       # Étape g : route vers le webhook de l'assistant d'astreinte.

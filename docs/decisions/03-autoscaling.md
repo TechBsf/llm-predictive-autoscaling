@@ -72,7 +72,7 @@ partagent les 4 cœurs du codespace.
 ## Prédictif
 
 ### Lien avec mon projet 1
-Je me suis basé sur [cloud-node-saturation-mlops](LIEN_PROJET_1). Son modèle donne un score de
+Je me suis basé sur [cloud-node-saturation-mlops](https://github.com/TechBsf/cloud-node-saturation-mlops). Son modèle donne un score de
 risque à partir de la télémétrie actuelle, sans horizon : branché ici, ce serait du réactif
 sous un autre nom. J'ai repris la méthode (baseline, candidats, porte de promotion,
 métadonnées, mêmes variables à l'entraînement et en service), pas le modèle.
