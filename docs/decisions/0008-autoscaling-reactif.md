@@ -31,8 +31,8 @@ Comparer le prédictif à une référence mal réglée ne prouverait rien.
   démarrage.
 - `pollingInterval` 15 s = intervalle de scrape : interroger plus vite n'apporte rien.
 - Repli : si Prometheus ne répond plus 3 fois, 2 réplicas (surcoût plutôt que saturation).
-- Plafond local : **2 réplicas**. Le worker kind a 6 CPU, un réplica en réserve 2 (QoS
-  Guaranteed), le reste du cluster ~0,7 CPU : un 3e réplica resterait `Pending`.
+- Plafond local : **3 réplicas** de 1 CPU (QoS Guaranteed) sur un worker de 4 CPU, le reste
+  du cluster réservant ~0,5 CPU : un 4e réplica resterait `Pending` (voir la révision plus bas).
 - Alerte `LLMAutoscalerAtMax` : HPA au plafond et file d'attente pendant 5 min.
 
 ## Deux corrections nécessaires
@@ -61,6 +61,57 @@ Décisions :
 2. Le générateur de charge tourne **dans le cluster** (`autoscaling/load-job.yaml`) : le trafic
    passe par le Service comme un vrai client, jamais par l'API Kubernetes.
 
-## Mesures (Codespaces, kind)
-`[À MESURER]` : délai entre le dépassement du seuil et la décision du HPA, délai jusqu'au
-réplica prêt, latence p95 pendant la montée, CPU d'un réplica à 1 requête vs 2.
+## Révision : réplicas de 1 CPU en local
+Le codespace a 4 cœurs. Avec des réplicas de 2 CPU, le 2e restait `Pending` (2,5 CPU déjà
+réservés) : aucun autoscaling possible. L'overlay local passe à **1 CPU par réplica**
+(`LLAMA_ARG_THREADS` suit `limits.cpu`) et le plafond à **3 réplicas**. La base reste à 2 CPU.
+
+## Repli observé au démarrage
+Juste après l'installation, la série de la gateway n'était pas encore dans Prometheus : la
+requête KEDA ne renvoyait rien, KEDA a appliqué le repli (2 réplicas) et affiché une valeur de
+4 (= 2 réplicas × cible 2). Comportement voulu (`ignoreNullValues: false`) : sans signal, on
+sur-provisionne plutôt que de risquer la saturation.
+
+## Mesures (Codespaces 4 cœurs / 16 Go, kind 1 worker, 2026-12-05, un seul essai)
+Charge `make load-steps` : 1 utilisateur 60 s, 6 utilisateurs 300 s, 0 pendant 300 s ;
+prompts variés, 128 tokens max ; générateur dans le cluster. 173 requêtes, **0 erreur**.
+
+Chronologie (UTC, événements Kubernetes et relevé toutes les 5 s) :
+
+| Instant | Événement |
+|---|---|
+| 11:33:53 | passage de 1 à 6 utilisateurs |
+| 11:33:57 | HPA : 1 → 2 réplicas (+4 s) |
+| 11:34:09 | 2e réplica prêt (+16 s) |
+| 11:34:12 | HPA : 2 → 3 réplicas (+19 s) |
+| 11:34:19 | 3e réplica prêt (+26 s) |
+| 11:39:03 | fin de la charge |
+| 11:41:58 | 3 → 2 (fenêtre de stabilisation de 180 s) |
+| 11:42:58 | 2 → 1 (politique : −1 pod par minute) |
+
+Latence de bout en bout (requêtes réussies) :
+
+| Phase | Requêtes | p50 | p95 |
+|---|---|---|---|
+| 1 utilisateur, 1 réplica | 16 | 3,7 s | 5,1 s |
+| 6 u., lancées dans les 30 premières s (montée) | 17 | 12,4 s | 23,4 s |
+| 6 u., après 60 s (3 réplicas) | 125 | 10,7 s | 20,2 s |
+
+Ce que ces chiffres montrent :
+- **Réaction rapide ici** : la décision a pris 4 s (le pire cas théorique est d'environ 45 s :
+  scrape 15 s + interrogation KEDA 15 s + cycle du HPA 15 s) et un pod est prêt en ~12 s car
+  l'image est **déjà en cache sur l'unique worker**. Le début du pic n'est donc que peu
+  dégradé (p95 23,4 s contre 20,2 s). **Conséquence pour l'étape f** : en local, le
+  prédictif a peu de retard à rattraper ; son intérêt se mesure là où le démarrage est lent
+  (image absente du nœud, ~62 s mesurés à l'étape b ; création de nœud sur GKE).
+- **3 réplicas ne font pas 3 fois la capacité** : ~0,52 requête/s à 3 réplicas contre
+  ~0,27 à 1 réplica et 1 utilisateur. Les réplicas partagent les 4 cœurs du codespace avec
+  le reste du cluster, et 2 requêtes par réplica se partagent un seul thread.
+- **Le CPU ne voit pas la file d'attente** : `llm:cpu_usage:ratio` reste entre 0,55 et 0,90
+  pendant tout le palier, alors que la file (`llamacpp:requests_deferred`) varie de 0 à 4.
+  C'est la justification mesurée du signal « requêtes en cours » plutôt que le CPU.
+- Le p95 en régime (20,2 s) dépasse le seuil de l'alerte `LLMLatencyP95High` (20 s) : avec
+  des réplicas de 1 CPU, 6 utilisateurs simultanés sont la limite de ce plafond local.
+
+Limites : un seul essai, 4 cœurs partagés, modèle 0.5B. Les chiffres valident le mécanisme,
+pas une capacité de production.
