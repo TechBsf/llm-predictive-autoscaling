@@ -1,5 +1,7 @@
 # LLM Predictive Autoscaling
 
+[![ci](https://github.com/TechBsf/llm-predictive-autoscaling/actions/workflows/ci.yml/badge.svg)](https://github.com/TechBsf/llm-predictive-autoscaling/actions/workflows/ci.yml)
+
 Plateforme de serving LLM sur Kubernetes dont l'autoscaling est piloté par un modèle de
 prédiction de saturation (XGBoost, [projet 1](LIEN_PROJET_1)), comparé à l'autoscaling
 réactif classique (HPA), avec un assistant d'astreinte qui explique chaque alerte.
@@ -17,7 +19,7 @@ réactif classique (HPA), avec un assistant d'astreinte qui explique chaque aler
 | e | Autoscaling réactif (KEDA, HPA) | fait |
 | f | Autoscaling prédictif et comparaison | fait |
 | g | Assistant d'astreinte | fait |
-| i | CI | à faire |
+| i | CI | fait |
 | l | README final | à faire |
 
 J'ai retiré du périmètre Locust (le générateur de charge du projet fait déjà ce travail) et le
