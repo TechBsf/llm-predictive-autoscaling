@@ -10,18 +10,18 @@ réactif classique (HPA), avec un assistant d'astreinte qui explique chaque aler
 
 | Étape | Contenu | Statut |
 |---|---|---|
-| a | Service LLM en conteneur | ✅ |
-| b | Cluster local kind + manifestes | ✅ |
-| c | Monitoring (Prometheus, Grafana, alertes) | ✅ |
-| d | Métriques LLM + jeu d'évaluation | ✅ |
-| e | Autoscaling réactif (KEDA → HPA) | ✅ |
-| f | Contrôleur prédictif | ⏳ |
-| g | Assistant d'astreinte | ⏳ |
-| h | Tests de charge | ⏳ |
-| i | CI/CD complète | ⏳ |
-| j | Déploiement GKE (Terraform) | ⏳ |
-| k | Benchmark GPU | ⏳ |
-| l | README final | ⏳ |
+| a | Service LLM en conteneur | fait |
+| b | Cluster local kind + manifestes | fait |
+| c | Monitoring (Prometheus, Grafana, alertes) | fait |
+| d | Métriques LLM + jeu d'évaluation | fait |
+| e | Autoscaling réactif (KEDA, HPA) | fait |
+| f | Autoscaling prédictif et comparaison | fait |
+| g | Assistant d'astreinte | à faire |
+| i | CI | à faire |
+| l | README final | à faire |
+
+J'ai retiré du périmètre Locust (le générateur de charge du projet fait déjà ce travail) et le
+passage sur GKE avec GPU (voir Pistes).
 
 ## Prérequis (local)
 
@@ -121,7 +121,7 @@ Le mode prédictif (étape f) utilisera le même mécanisme avec un autre signal
 ```bash
 make keda-up                    # KEDA (chart 2.21.1)
 make autoscaling MODE=reactive  # ScaledObject -> HPA keda-hpa-llm-server (1 à 3 réplicas)
-make load-steps                 # Job de charge dans le cluster : 1, puis 6, puis 0 utilisateur
+make load                       # Job de charge dans le cluster : 1, puis 6, puis 0 utilisateur
 make hpa-status                 # dans un autre terminal : signal, réplicas désirés, pods
 make autoscaling-off
 ```
@@ -129,6 +129,22 @@ make autoscaling-off
 Attendu : sous 6 utilisateurs, `hpa-status` passe à `desired=2` puis `3` en moins d'une
 minute ; après la charge, retour à 1 réplica en ~4 min (stabilisation de 180 s puis −1 pod/min).
 Dashboard « LLM serving » : panneau Autoscaling (réplicas nécessaires, désirés, prêts).
+
+## Autoscaling prédictif (étape f)
+
+Un petit service (`predictor/`) prévoit la charge dans 90 s à partir de Prometheus et publie
+`llm_predicted_inflight`. Le ScaledObject prédictif scale sur cette prévision au lieu de la
+charge actuelle, l'hybride prend le maximum des deux. Détails et résultats dans
+l'[ADR 0009](docs/decisions/0009-autoscaling-predictif.md).
+
+```bash
+make deploy OVERLAY=k8s/overlays/local-coldstart   # démarrage de pod ralenti de 60 s
+make load RUN=train-1 LOAD_ARGS="--profile day --period 900 --duration 3600 --seed 1"
+make collect START=<début ISO> END=<fin ISO> OUT=predictor/data/train-1.csv
+make train DATA=predictor/data/train-1.csv VERSION=load-h90-v1  # refusé s'il ne bat pas la persistance
+make build-predictor push-predictor predictor-deploy
+bash scripts/run_comparison.sh 2 1800               # réactif, prédictif, hybride (~2 h 30)
+```
 
 ## Versionnage des modèles
 
@@ -138,29 +154,50 @@ l'identifiant de version (voir [ADR 0002](docs/decisions/0002-modele-integre-ima
 
 ## Résultats
 
-_À remplir à partir des mesures (aucun chiffre n'est estimé)._
+Aucun chiffre n'est estimé. Mesures sur GitHub Codespaces (4 cœurs, 16 Go), un seul run.
 
-| Mesure | Local (CPU) | GKE |
-|---|---|---|
-| Démarrage d'un pod, nœud sans l'image | `[À MESURER]` | `[À MESURER]` |
-| Démarrage d'un pod, image en cache sur le nœud | `[À MESURER]` | `[À MESURER]` |
-| TTFT p95 | `[À MESURER]` | `[À MESURER]` |
-| Tokens/s par réplica | `[À MESURER]` | `[À MESURER]` |
-| Évaluation prompt v1 (réussite / latence p50) | `[À MESURER]` | `[À MESURER]` |
-| Évaluation prompt v2 (réussite / latence p50) | `[À MESURER]` | `[À MESURER]` |
-| Réactif : délai pic → réplica prêt (image en cache) | `[À MESURER]` | `[À MESURER]` |
-| Réactif : latence p95 au début du pic / en régime | `[À MESURER]` | `[À MESURER]` |
+| Mesure | Valeur |
+|---|---|
+| Démarrage d'un pod, nœud sans l'image | `[À MESURER]` |
+| Démarrage d'un pod, image en cache sur le nœud | `[À MESURER]` |
+| TTFT p95 | `[À MESURER]` |
+| Tokens/s par réplica | `[À MESURER]` |
+| Évaluation prompt v1 (réussite / latence p50) | `[À MESURER]` |
+| Évaluation prompt v2 (réussite / latence p50) | `[À MESURER]` |
+| Réactif : décision puis pods prêts (image en cache) | 2e réplica prêt à +16 s, 3e à +26 s |
+| Réactif : latence p95 au début du pic / en régime | 23,4 s / 20,2 s |
+
+Comparaison sous la même charge (profil journée, 30 min, démarrage à froid simulé de 60 s) :
+
+| | Réactif | Prédictif | Hybride |
+|---|---|---|---|
+| Latence p95 | 21,59 s | 18,27 s | 18,26 s |
+| p95 pendant les montées | 23,56 s | 18,46 s | 19,24 s |
+| Temps en sous-capacité | 15,8 % | 5,8 % | 6,7 % |
+| Réplicas-secondes | 4455 | 4860 | 4920 |
+
+Le prédictif baisse le p95 de 15 % pour 9 % de réplicas-secondes en plus. Avec un seul run par
+mode et une charge simulée très régulière, je le lis comme une tendance, pas comme une preuve.
 
 ## Limites
 
 _À compléter au fil des étapes._
 
 - Modèles locaux de petite taille (0.5B à 1.5B) : qualité limitée.
-- Charge simulée (Locust), aucun trafic réel.
+- Charge simulée (générateur maison dans le cluster), aucun trafic réel.
+- Le modèle de prévision suit surtout l'heure du cycle : à charge nulle il prédit encore un
+  pic et garde 3 réplicas (voir ADR 0009).
 - En local, les nœuds kind partagent les mêmes cœurs physiques : ajouter des réplicas
   n'ajoute de la capacité que jusqu'à saturation du CPU de la machine (mesuré : 3 réplicas
   donnent ~2 fois le débit d'un seul, pas 3 fois).
 - En local, réplicas de 1 CPU et plafond de 3 réplicas (codespace de 4 cœurs).
+
+## Pistes
+
+- Passer sur GKE avec un GPU et vLLM, où le démarrage d'un nœud est vraiment lent : c'est là
+  que le prédictif devrait le plus servir.
+- Entraîner le modèle avec une perte asymétrique (sous-provisionner coûte plus cher que
+  l'inverse).
 
 ## Décisions d'architecture
 
