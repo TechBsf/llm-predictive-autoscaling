@@ -3,10 +3,8 @@
 [![ci](https://github.com/TechBsf/llm-predictive-autoscaling/actions/workflows/ci.yml/badge.svg)](https://github.com/TechBsf/llm-predictive-autoscaling/actions/workflows/ci.yml)
 
 Plateforme de serving LLM sur Kubernetes dont l'autoscaling est piloté par un modèle de
-prédiction de saturation (XGBoost, [projet 1](LIEN_PROJET_1)), comparé à l'autoscaling
+prédiction de saturation (XGBoost, [cloud-node-saturation-mlops](https://github.com/TechBsf/cloud-node-saturation-mlops)), comparé à l'autoscaling
 réactif classique (HPA), avec un assistant d'astreinte qui explique chaque alerte.
-
-> 🚧 En construction. Les résultats ci-dessous seront remplis à partir de mesures réelles.
 
 ## Avancement
 
@@ -20,7 +18,7 @@ réactif classique (HPA), avec un assistant d'astreinte qui explique chaque aler
 | f | Autoscaling prédictif et comparaison | fait |
 | g | Assistant d'astreinte | fait |
 | i | CI | fait |
-| l | README final | à faire |
+| l | README final | fait |
 
 J'ai retiré du périmètre Locust (le générateur de charge du projet fait déjà ce travail) et le
 passage sur GKE avec GPU (voir Pistes).
@@ -173,16 +171,16 @@ l'identifiant de version (voir [01-service-llm](docs/decisions/01-service-llm.md
 
 ## Résultats
 
-Aucun chiffre n'est estimé. Mesures sur GitHub Codespaces (4 cœurs, 16 Go), un seul run.
+Aucun chiffre n'est estimé : chaque valeur vient d'une mesure décrite dans [`docs/decisions/`](docs/decisions/), un seul run.
 
 | Mesure | Valeur |
 |---|---|
-| Démarrage d'un pod, nœud sans l'image | `[À MESURER]` |
-| Démarrage d'un pod, image en cache sur le nœud | `[À MESURER]` |
-| TTFT p95 | `[À MESURER]` |
-| Tokens/s par réplica | `[À MESURER]` |
-| Évaluation prompt v1 (réussite / latence p50) | `[À MESURER]` |
-| Évaluation prompt v2 (réussite / latence p50) | `[À MESURER]` |
+| Démarrage d'un pod, nœud sans l'image (791 Mo à tirer) | ~62 s |
+| Démarrage d'un pod, image en cache sur le nœud | ~13 s |
+| TTFT p95 (trafic d'évaluation, ordre de grandeur) | 0,9 s |
+| Tokens/s par réplica (p50) | ~21 |
+| Évaluation prompt v1 (réussite / latence p50) | 17/25, porte OK / 0,94 s |
+| Évaluation prompt v2 (réussite / latence p50) | 17/25, bloqué par la porte (calcul 3/5) / 0,53 s |
 | Réactif : décision puis pods prêts (image en cache) | 2e réplica prêt à +16 s, 3e à +26 s |
 | Réactif : latence p95 au début du pic / en régime | 23,4 s / 20,2 s |
 
@@ -199,8 +197,6 @@ Le prédictif baisse le p95 de 15 % pour 9 % de réplicas-secondes en plus. Avec
 mode et une charge simulée très régulière, je le lis comme une tendance, pas comme une preuve.
 
 ## Limites
-
-_À compléter au fil des étapes._
 
 - Modèles locaux de petite taille (0.5B à 1.5B) : qualité limitée.
 - Charge simulée (générateur maison dans le cluster), aucun trafic réel.
